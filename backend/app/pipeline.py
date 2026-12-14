@@ -23,22 +23,42 @@ from .adapters import (
     segregacao,
     texto_fuzz,
 )
+from . import limites
 from .comparacao import comparar_recortes
 
 
-def carregar_paginas(conteudo: bytes, nome: str, dpi: int = 150) -> list[np.ndarray]:
-    if nome.lower().endswith(".pdf"):
-        doc = fitz.open(stream=conteudo, filetype="pdf")
-        paginas = []
-        for p in doc:
-            pix = p.get_pixmap(dpi=dpi)
-            img = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, pix.n)
-            paginas.append(cv2.cvtColor(img, cv2.COLOR_RGBA2BGR if pix.n == 4 else cv2.COLOR_RGB2BGR))
-        return paginas
-    img = cv2.imdecode(np.frombuffer(conteudo, np.uint8), cv2.IMREAD_COLOR)
-    if img is None:
-        raise ValueError(f"Arquivo de imagem inválido: {nome}")
-    return [img]
+def carregar_paginas(conteudo: bytes, nome: str, dpi: int = 150, max_paginas: int | None = None) -> list[np.ndarray]:
+    """Decodifica o arquivo em páginas BGR respeitando os limites de tamanho/páginas/pixels."""
+    max_paginas = limites.MAX_PAGINAS if max_paginas is None else max_paginas
+    if len(conteudo) > limites.MAX_BYTES:
+        raise limites.LimiteExcedido(413)
+    try:
+        if nome.lower().endswith(".pdf"):
+            doc = fitz.open(stream=conteudo, filetype="pdf")
+            try:
+                if len(doc) > max_paginas:
+                    raise limites.LimiteExcedido(422)
+                for p in doc:  # confere o tamanho de TODAS as páginas antes de renderizar qualquer uma
+                    limites.checar_pixels(p.rect.width * dpi / 72, p.rect.height * dpi / 72)
+                paginas = []
+                for p in doc:
+                    pix = p.get_pixmap(dpi=dpi)
+                    img = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, pix.n)
+                    paginas.append(cv2.cvtColor(img, cv2.COLOR_RGBA2BGR if pix.n == 4 else cv2.COLOR_RGB2BGR))
+            finally:
+                doc.close()
+            return paginas
+        img = cv2.imdecode(np.frombuffer(conteudo, np.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            raise limites.ErroEntrada()
+        if img.shape[0] * img.shape[1] > limites.MAX_PIXELS_IMAGEM:
+            raise limites.LimiteExcedido(422)
+        return [img]
+    except limites.ErroEntrada:
+        raise
+    except Exception:  # noqa: BLE001 - fitz/cv2: detalhe só no log, nunca no cliente
+        limites.log.warning("falha ao decodificar arquivo", exc_info=True)
+        raise limites.ErroEntrada() from None
 
 
 def processar_em_massa(

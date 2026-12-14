@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import config_ia, pipeline, scanner_monitor
+from . import config_ia, limites, pipeline, scanner_monitor
 
 app = FastAPI(title="Conferência de Títulos — Aplicação Unificada")
 scanner_monitor.iniciar_monitoramento()
@@ -67,6 +67,18 @@ def _ordenacao_natural(nome: str):
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", nome)]
 
 
+async def _ler_upload(f: UploadFile) -> bytes:
+    """Lê no máximo MAX_BYTES+1 bytes: arquivo maior que o limite é recusado sem carregar tudo."""
+    dados = await f.read(limites.MAX_BYTES + 1)
+    if len(dados) > limites.MAX_BYTES:
+        raise limites.LimiteExcedido(413)
+    return dados
+
+
+def _erro_http(e: limites.ErroEntrada) -> HTTPException:
+    return HTTPException(status_code=e.status, detail=e.mensagem)
+
+
 def _para_data_url(img) -> str:
     ok, buf = cv2.imencode(".png", img)
     if not ok:
@@ -107,7 +119,7 @@ def saude():
     }
 
 
-@app.post("/api/previa")
+@app.post("/api/previa", dependencies=[Depends(exigir_token)])
 async def previa(
     arquivo: UploadFile | None = File(default=None),
     arquivos: list[UploadFile] = File(default=[]),
@@ -118,17 +130,20 @@ async def previa(
     todos.sort(key=lambda f: _ordenacao_natural(f.filename or ""))
     primeiro = todos[0]
     try:
-        paginas = pipeline.carregar_paginas(await primeiro.read(), primeiro.filename or "doc.png", dpi=110)
+        paginas = pipeline.carregar_paginas(await _ler_upload(primeiro), primeiro.filename or "doc.png", dpi=110)
         return {
             "paginas": [_para_data_url(p) for p in paginas],
             "totalArquivos": len(todos),
             "primeiroNome": primeiro.filename,
         }
-    except Exception as e:  # noqa: BLE001
-        raise HTTPException(status_code=422, detail=str(e)) from e
+    except limites.ErroEntrada as e:
+        raise _erro_http(e) from None
+    except Exception:  # noqa: BLE001 - detalhe só no log do servidor
+        limites.log.warning("falha na prévia", exc_info=True)
+        raise HTTPException(status_code=422, detail=limites.MSG_ARQUIVO_INVALIDO) from None
 
 
-@app.post("/api/comparar")
+@app.post("/api/comparar", dependencies=[Depends(exigir_token)])
 async def comparar(
     protocolo: str = Form(""),
     arquivo_arca: UploadFile | None = File(default=None),
@@ -158,8 +173,10 @@ async def comparar(
         arca: list = []
         nomes_arca: list[str] = []
         for f in lista_arca:
-            conteudo = await f.read()
-            pags = pipeline.carregar_paginas(conteudo, f.filename or "arca.png")
+            conteudo = await _ler_upload(f)
+            pags = pipeline.carregar_paginas(
+                conteudo, f.filename or "arca.png", max_paginas=limites.MAX_PAGINAS - len(arca)
+            )
             arca.extend(pags)
             nomes_arca.extend(
                 [f.filename or "arca" if len(pags) == 1 else f"{f.filename} (pág. {k + 1})" for k in range(len(pags))]
@@ -168,8 +185,10 @@ async def comparar(
         fisico: list = []
         nomes_fisico: list[str] = []
         for f in lista_fisico:
-            conteudo = await f.read()
-            pags = pipeline.carregar_paginas(conteudo, f.filename or "fisico.png")
+            conteudo = await _ler_upload(f)
+            pags = pipeline.carregar_paginas(
+                conteudo, f.filename or "fisico.png", max_paginas=limites.MAX_PAGINAS - len(fisico)
+            )
             fisico.extend(pags)
             nomes_fisico.extend(
                 [f.filename or "fisico" if len(pags) == 1 else f"{f.filename} (pág. {k + 1})" for k in range(len(pags))]
@@ -181,8 +200,13 @@ async def comparar(
             raise ValueError("Não foi possível extrair páginas do documento Físico.")
 
         r = pipeline.processar_em_massa(arca, fisico, nomes_arca, nomes_fisico)
-    except ValueError as e:
+    except limites.ErroEntrada as e:
+        raise _erro_http(e) from None
+    except ValueError as e:  # mensagens fixas levantadas acima (arquivo ausente)
         raise HTTPException(status_code=422, detail=str(e)) from e
+    except Exception:  # noqa: BLE001 - detalhe só no log do servidor
+        limites.log.warning("falha na comparação", exc_info=True)
+        raise HTTPException(status_code=422, detail=limites.MSG_ARQUIVO_INVALIDO) from None
     return {
         "titulo": {
             "protocolo": protocolo or "(não informado)",

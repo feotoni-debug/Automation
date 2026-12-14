@@ -77,7 +77,7 @@ export async function obterPaginasDeArquivo(arquivo: File, totalPaginasFallback 
   try {
     const form = new FormData();
     form.append("arquivo", arquivo);
-    const r = await fetch(`${API_URL}/api/previa`, { method: "POST", body: form });
+    const r = await fetch(`${API_URL}/api/previa`, { method: "POST", headers: headersScanner(), body: form });
     if (r.ok) {
       const dados = (await r.json()) as { paginas: string[] };
       if (dados.paginas?.length) {
@@ -158,7 +158,7 @@ export async function getTituloPorProtocolo(
       form.append("arquivos_fisico", f);
     }
     try {
-      const resp = await fetch(`${API_URL}/api/comparar`, { method: "POST", body: form });
+      const resp = await fetch(`${API_URL}/api/comparar`, { method: "POST", headers: headersScanner(), body: form });
       if (resp.ok) {
         const dados = await resp.json();
         const docArca: string[] =

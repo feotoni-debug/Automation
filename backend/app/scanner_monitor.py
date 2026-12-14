@@ -5,6 +5,7 @@ usando Watchdog + cache inteligente de miniaturas e páginas.
 from __future__ import annotations
 
 import base64
+from collections import OrderedDict
 from datetime import datetime
 import json
 import os
@@ -39,7 +40,8 @@ PADRAO_PROTOCOLO = re.compile(r"^\d{4}-\d{6}$")
 EXTENSOES_ACEITAS = {".pdf", ".tif", ".tiff", ".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 
 _LOCK = threading.Lock()
-_CACHE_PREVIA: dict[tuple[str, int, int], dict[str, Any]] = {}
+_CACHE_MAX = 64  # LRU de tamanho fixo
+_CACHE_PREVIA: OrderedDict[tuple[str, int, int], dict[str, Any]] = OrderedDict()
 _ULTIMO_EVENTO_TS: float = time.time()
 _OBSERVER: Any = None
 _PASTA_ATUAL: Path = DEFAULT_SCANNER_DIR
@@ -92,6 +94,22 @@ def _salvar_pasta_configurada(pasta: Path) -> None:
     )
 
 
+def _cache_obter(chave: tuple[str, int, int]) -> dict[str, Any] | None:
+    with _LOCK:
+        if chave in _CACHE_PREVIA:
+            _CACHE_PREVIA.move_to_end(chave)
+            return _CACHE_PREVIA[chave]
+    return None
+
+
+def _cache_guardar(chave: tuple[str, int, int], valor: dict[str, Any]) -> None:
+    with _LOCK:
+        _CACHE_PREVIA[chave] = valor
+        _CACHE_PREVIA.move_to_end(chave)
+        while len(_CACHE_PREVIA) > _CACHE_MAX:
+            _CACHE_PREVIA.popitem(last=False)
+
+
 def _eh_arquivo_valido(caminho: Path) -> bool:
     if not caminho.is_file():
         return False
@@ -127,9 +145,8 @@ def _extrair_resumo_arquivo(caminho: Path) -> dict[str, Any] | None:
         return None
 
     chave = (str(caminho.resolve()), stat.st_mtime_ns, stat.st_size)
-    with _LOCK:
-        if chave in _CACHE_PREVIA:
-            return _CACHE_PREVIA[chave]
+    if (em_cache := _cache_obter(chave)) is not None:
+        return em_cache
 
     try:
         conteudo = caminho.read_bytes()
@@ -169,8 +186,7 @@ def _extrair_resumo_arquivo(caminho: Path) -> dict[str, Any] | None:
             "paginas": total_paginas,
             "previa": previa_url,
         }
-        with _LOCK:
-            _CACHE_PREVIA[chave] = resumo
+        _cache_guardar(chave, resumo)
         return resumo
     except Exception:  # noqa: BLE001
         return None
