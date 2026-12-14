@@ -1,1 +1,0 @@
-$(function(){$("ul.menulist li").biggerlink()});

@@ -16,6 +16,19 @@ export class ProtocoloNaoEncontradoError extends Error {
 
 const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "";
 
+/**
+ * Token local das rotas /api/scanner/*: o backend o injeta no index.html servido na mesma origem
+ * (<meta name="arca-token">). No `vite dev`, defina VITE_SCANNER_TOKEN igual a ARCA_SCANNER_TOKEN do backend.
+ */
+function tokenScanner(): string {
+  const meta = typeof document !== "undefined" ? document.querySelector('meta[name="arca-token"]') : null;
+  return meta?.getAttribute("content") || ((import.meta.env.VITE_SCANNER_TOKEN as string | undefined) ?? "");
+}
+
+function headersScanner(extra: Record<string, string> = {}): Record<string, string> {
+  return { ...extra, "X-Scanner-Token": tokenScanner() };
+}
+
 /** Gera uma imagem SVG representando o arquivo PDF anexado pelo usuário (fallback offline). */
 function imagemDePdf(arquivo: File, pagina: number, total: number): string {
   const nome = arquivo.name.replace(/&/g, "&amp;").replace(/</g, "&lt;");
@@ -225,7 +238,7 @@ let _arquivosFallback: Array<ArquivoScanner & { paginasImgs: string[] }> = [];
 
 export async function listarArquivosScanner(): Promise<EstadoScanner> {
   try {
-    const r = await fetch(`${API_URL}/api/scanner/arquivos`);
+    const r = await fetch(`${API_URL}/api/scanner/arquivos`, { headers: headersScanner() });
     if (r.ok && r.headers.get("content-type")?.includes("application/json")) {
       return (await r.json()) as EstadoScanner;
     }
@@ -242,7 +255,7 @@ export async function listarArquivosScanner(): Promise<EstadoScanner> {
 
 export async function obterPaginasScanner(nome: string): Promise<string[]> {
   try {
-    const r = await fetch(`${API_URL}/api/scanner/arquivos/${encodeURIComponent(nome)}/paginas`);
+    const r = await fetch(`${API_URL}/api/scanner/arquivos/${encodeURIComponent(nome)}/paginas`, { headers: headersScanner() });
     if (r.ok && r.headers.get("content-type")?.includes("application/json")) {
       const dados = (await r.json()) as { paginas: string[] };
       if (dados.paginas?.length) return dados.paginas;
@@ -258,7 +271,7 @@ export async function obterPaginasScanner(nome: string): Promise<string[]> {
 
 export async function baixarArquivoScannerComoFile(item: ArquivoScanner): Promise<File> {
   try {
-    const r = await fetch(`${API_URL}/api/scanner/arquivos/${encodeURIComponent(item.nome)}/download`);
+    const r = await fetch(`${API_URL}/api/scanner/arquivos/${encodeURIComponent(item.nome)}/download`, { headers: headersScanner() });
     if (r.ok && !r.headers.get("content-type")?.includes("text/html")) {
       const blob = await r.blob();
       return new File([blob], item.nome, {
@@ -283,7 +296,7 @@ export async function simularDigitalizacaoScanner(protocolo = "2026-000123"): Pr
   try {
     const r = await fetch(`${API_URL}/api/scanner/simular`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: headersScanner({ "Content-Type": "application/json" }),
       body: JSON.stringify({ protocolo }),
     });
     if (r.ok) {
@@ -315,7 +328,7 @@ export async function simularDigitalizacaoScanner(protocolo = "2026-000123"): Pr
 
 export async function excluirArquivoScanner(nome: string): Promise<void> {
   try {
-    await fetch(`${API_URL}/api/scanner/arquivos/${encodeURIComponent(nome)}`, { method: "DELETE" });
+    await fetch(`${API_URL}/api/scanner/arquivos/${encodeURIComponent(nome)}`, { method: "DELETE", headers: headersScanner() });
   } catch {
     // Fallback local
   }
@@ -324,7 +337,7 @@ export async function excluirArquivoScanner(nome: string): Promise<void> {
 
 export async function limparFilaScanner(): Promise<void> {
   try {
-    await fetch(`${API_URL}/api/scanner/limpar`, { method: "DELETE" });
+    await fetch(`${API_URL}/api/scanner/limpar`, { method: "DELETE", headers: headersScanner() });
   } catch {
     // Fallback local
   }
@@ -335,7 +348,7 @@ export async function alterarPastaScanner(pastaScanner: string): Promise<{ pasta
   try {
     const r = await fetch(`${API_URL}/api/scanner/config`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: headersScanner({ "Content-Type": "application/json" }),
       body: JSON.stringify({ pastaScanner }),
     });
     if (r.ok) {

@@ -7,7 +7,9 @@ from __future__ import annotations
 import base64
 from datetime import datetime
 import json
+import os
 from pathlib import Path
+import re
 import threading
 import time
 from typing import Any
@@ -30,6 +32,10 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 CONFIG_FILE = Path(__file__).resolve().parents[1] / "scanner_config.json"
 DEFAULT_SCANNER_DIR = ROOT_DIR / "entrada_scanner"
 
+# Raiz definida no servidor (admin): só subpastas dela podem ser monitoradas.
+RAIZ_PERMITIDA = Path(os.environ.get("ARCA_SCANNER_ROOT") or DEFAULT_SCANNER_DIR).resolve()
+PADRAO_PROTOCOLO = re.compile(r"^\d{4}-\d{6}$")
+
 EXTENSOES_ACEITAS = {".pdf", ".tif", ".tiff", ".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 
 _LOCK = threading.Lock()
@@ -39,19 +45,44 @@ _OBSERVER: Any = None
 _PASTA_ATUAL: Path = DEFAULT_SCANNER_DIR
 
 
+def validar_pasta_permitida(caminho: str) -> Path:
+    """
+    Valida o caminho SOMENTE por texto (sem tocar o disco/rede) e devolve a pasta absoluta.
+    Recusa UNC, "~" e qualquer coisa fora da RAIZ_PERMITIDA. Deve rodar antes de qualquer mkdir,
+    para não disparar autenticação SMB em hosts externos.
+    """
+    bruto = caminho.strip().strip('"').strip("'")
+    if not bruto:
+        raise ValueError("Informe um caminho de pasta válido.")
+    if bruto.startswith(("\\\\", "//")):
+        raise ValueError("Caminhos de rede (UNC) não são permitidos.")
+    if bruto.startswith("~") or "\x00" in bruto:
+        raise ValueError("Caminho inválido.")
+    candidato = Path(bruto)
+    if not candidato.is_absolute():
+        candidato = RAIZ_PERMITIDA / candidato
+    candidato = Path(os.path.normpath(candidato))
+    if not candidato.is_relative_to(RAIZ_PERMITIDA):
+        raise ValueError(f"A pasta deve estar dentro da raiz permitida pelo servidor: {RAIZ_PERMITIDA}")
+    # Segunda checagem após resolver symlinks já existentes (nunca cria nada aqui).
+    if not candidato.resolve().is_relative_to(RAIZ_PERMITIDA):
+        raise ValueError(f"A pasta deve estar dentro da raiz permitida pelo servidor: {RAIZ_PERMITIDA}")
+    return candidato
+
+
 def _carregar_pasta_configurada() -> Path:
     if CONFIG_FILE.exists():
         try:
             dados = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
             caminho = dados.get("pasta_scanner", "").strip()
             if caminho:
-                p = Path(caminho)
+                p = validar_pasta_permitida(caminho)
                 p.mkdir(parents=True, exist_ok=True)
                 return p
         except Exception:  # noqa: BLE001
             pass
-    DEFAULT_SCANNER_DIR.mkdir(parents=True, exist_ok=True)
-    return DEFAULT_SCANNER_DIR
+    RAIZ_PERMITIDA.mkdir(parents=True, exist_ok=True)
+    return RAIZ_PERMITIDA
 
 
 def _salvar_pasta_configurada(pasta: Path) -> None:
@@ -187,10 +218,7 @@ def obter_config() -> dict[str, Any]:
 
 
 def alterar_pasta(novo_caminho: str) -> dict[str, Any]:
-    caminho_limpo = novo_caminho.strip().strip('"').strip("'")
-    if not caminho_limpo:
-        raise ValueError("Informe um caminho de pasta válido.")
-    p = Path(caminho_limpo).expanduser().resolve()
+    p = validar_pasta_permitida(novo_caminho)
     p.mkdir(parents=True, exist_ok=True)
     _salvar_pasta_configurada(p)
     iniciar_monitoramento(p)
@@ -240,7 +268,7 @@ def listar_arquivos() -> dict[str, Any]:
 def obter_caminho_seguro(nome: str) -> Path:
     pasta = _PASTA_ATUAL.resolve()
     alvo = (pasta / Path(nome).name).resolve()
-    if alvo.parent != pasta or not alvo.is_file():
+    if alvo.parent != pasta or alvo.suffix.lower() not in EXTENSOES_ACEITAS or not alvo.is_file():
         raise FileNotFoundError(f"Arquivo não encontrado na pasta da digitalizadora: {nome}")
     return alvo
 
@@ -288,8 +316,12 @@ def simular_digitalizacao(protocolo: str = "2026-000123") -> dict[str, Any]:
 
     agora = datetime.now()
     prot_limpo = protocolo.strip() or "2026-000123"
+    if not PADRAO_PROTOCOLO.fullmatch(prot_limpo):
+        raise ValueError("Protocolo inválido. Use o formato AAAA-NNNNNN.")
     nome_arq = f"Scan_PaperStream_{prot_limpo}_{agora.strftime('%H%M%S')}.pdf"
     destino = pasta / nome_arq
+    if destino.resolve().parent != pasta:
+        raise ValueError("Destino fora da pasta monitorada.")
 
     doc = fitz.open()
     for num_pag in range(1, 3):

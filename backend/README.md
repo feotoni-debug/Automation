@@ -19,3 +19,12 @@ cd backend
 `GET /api/saude` mostra quais componentes estão ativos.
 
 > Resultado destinado à conferência humana; não representa validação de autenticidade.
+
+## Testes de segurança
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install pytest httpx
+.\.venv\Scripts\python.exe -m pytest tests -q
+```
+
+Dependências de terceiros (vendor, pesos, hashes) e variáveis `ARCA_SCANNER_ROOT` / `ARCA_SCANNER_TOKEN`: ver `docs/DEPENDENCIAS.md`.

@@ -4,25 +4,51 @@ Entrega tanto a API (/api/*) quanto a interface web compilada (/dist) em um úni
 """
 import base64
 from datetime import date
+import html
+import os
 from pathlib import Path
 import re
+import secrets
 
 import cv2
-from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Body, Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import pipeline, scanner_monitor
 
 app = FastAPI(title="Conferência de Títulos — Aplicação Unificada")
 scanner_monitor.iniciar_monitoramento()
+
+# Token local: gerado a cada boot (ou fixado via ARCA_SCANNER_TOKEN, útil no `vite dev`) e
+# entregue ao front servido na mesma origem por meio de <meta name="arca-token"> no index.html.
+TOKEN_LOCAL = os.environ.get("ARCA_SCANNER_TOKEN") or secrets.token_urlsafe(32)
+HEADER_TOKEN = "X-Scanner-Token"
+
+HOSTS_PERMITIDOS = ["127.0.0.1", "localhost"]  # contra DNS rebinding (a porta é ignorada na comparação)
+ORIGENS_PERMITIDAS = [
+    f"http://{host}:{porta}" for host in ("127.0.0.1", "localhost") for porta in (5173, 8000)
+]
+
+# Ordem: o último adicionado é o mais externo. CORS fica por fora para que respostas de erro
+# do TrustedHost também carreguem os headers CORS apenas das origens permitidas.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS_PERMITIDOS)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ORIGENS_PERMITIDAS,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", HEADER_TOKEN],
 )
+
+
+def exigir_token(x_scanner_token: str | None = Header(default=None)) -> None:
+    if not x_scanner_token or not secrets.compare_digest(x_scanner_token.encode(), TOKEN_LOCAL.encode()):
+        raise HTTPException(status_code=401, detail="Token local ausente ou inválido.")
+
+
+scanner = APIRouter(prefix="/api/scanner", dependencies=[Depends(exigir_token)])
 
 DIST_DIR = Path(__file__).resolve().parents[2] / "dist"
 VENDOR_DIR = Path(__file__).resolve().parents[1] / "vendor"
@@ -167,17 +193,17 @@ async def comparar(
 
 
 # --- MONITORAMENTO EM TEMPO REAL DA DIGITALIZADORA (PaperStream / SMB) ---
-@app.get("/api/scanner/arquivos")
+@scanner.get("/arquivos")
 def scanner_listar():
     return scanner_monitor.listar_arquivos()
 
 
-@app.get("/api/scanner/config")
+@scanner.get("/config")
 def scanner_obter_config():
     return scanner_monitor.obter_config()
 
 
-@app.post("/api/scanner/config")
+@scanner.post("/config")
 def scanner_alterar_config(dados: dict = Body(...)):
     pasta = str(dados.get("pastaScanner", "")).strip()
     try:
@@ -188,7 +214,7 @@ def scanner_alterar_config(dados: dict = Body(...)):
         raise HTTPException(status_code=400, detail=f"Não foi possível acessar ou criar a pasta: {e}") from e
 
 
-@app.get("/api/scanner/arquivos/{nome}/paginas")
+@scanner.get("/arquivos/{nome}/paginas")
 def scanner_paginas_arquivo(nome: str):
     try:
         paginas = scanner_monitor.obter_paginas_arquivo(nome)
@@ -199,7 +225,7 @@ def scanner_paginas_arquivo(nome: str):
         raise HTTPException(status_code=422, detail=str(e)) from e
 
 
-@app.get("/api/scanner/arquivos/{nome}/download")
+@scanner.get("/arquivos/{nome}/download")
 def scanner_download_arquivo(nome: str):
     try:
         caminho = scanner_monitor.obter_caminho_seguro(nome)
@@ -208,7 +234,7 @@ def scanner_download_arquivo(nome: str):
         raise HTTPException(status_code=404, detail=str(e)) from e
 
 
-@app.delete("/api/scanner/arquivos/{nome}")
+@scanner.delete("/arquivos/{nome}")
 def scanner_excluir_arquivo(nome: str):
     try:
         scanner_monitor.remover_arquivo(nome)
@@ -217,20 +243,36 @@ def scanner_excluir_arquivo(nome: str):
         raise HTTPException(status_code=404, detail=str(e)) from e
 
 
-@app.delete("/api/scanner/limpar")
+@scanner.delete("/limpar")
 def scanner_limpar():
     removidos = scanner_monitor.limpar_todos_arquivos()
     return {"ok": True, "removidos": removidos}
 
 
-@app.post("/api/scanner/simular")
+@scanner.post("/simular")
 def scanner_simular(dados: dict = Body(default={})):
     protocolo = str(dados.get("protocolo", "2026-000123")).strip() or "2026-000123"
-    criado = scanner_monitor.simular_digitalizacao(protocolo)
+    try:
+        criado = scanner_monitor.simular_digitalizacao(protocolo)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
     return {"ok": True, "arquivo": criado}
 
 
+app.include_router(scanner)
+
+
 # --- ENTREGA DO FRONTEND COMPILADO (dist/) ---
+def _servir_index() -> HTMLResponse:
+    index = DIST_DIR / "index.html"
+    if not index.is_file():
+        raise HTTPException(status_code=404, detail="Frontend não compilado.")
+    meta = f'<meta name="arca-token" content="{html.escape(TOKEN_LOCAL, quote=True)}" />'
+    texto = index.read_text(encoding="utf-8")
+    texto = texto.replace("<head>", f"<head>\n    {meta}", 1) if "<head>" in texto else meta + texto
+    return HTMLResponse(texto, headers={"Cache-Control": "no-store"})
+
+
 if DIST_DIR.exists():
     assets_dir = DIST_DIR / "assets"
     if assets_dir.exists():
@@ -239,9 +281,10 @@ if DIST_DIR.exists():
     if fotos_dir.exists():
         app.mount("/fotos", StaticFiles(directory=str(fotos_dir)), name="fotos")
 
-    @app.get("/{caminho:path}")
-    async def servir_frontend(caminho: str):
-        alvo = (DIST_DIR / caminho).resolve()
-        if caminho and alvo.is_file() and str(alvo).startswith(str(DIST_DIR.resolve())):
-            return FileResponse(str(alvo))
-        return FileResponse(str(DIST_DIR / "index.html"))
+
+@app.get("/{caminho:path}")
+async def servir_frontend(caminho: str):
+    alvo = (DIST_DIR / caminho).resolve()
+    if caminho and alvo.is_file() and alvo.is_relative_to(DIST_DIR.resolve()) and alvo.name != "index.html":
+        return FileResponse(str(alvo))
+    return _servir_index()
