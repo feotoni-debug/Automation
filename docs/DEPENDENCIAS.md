@@ -81,3 +81,25 @@ com imagens), como vLLM, Ollama, NVIDIA NIM ou llama.cpp (`llama-server`). Exemp
 ou `::1`, sem usuário/senha na URL, e redirecionamentos não são seguidos. Servidor em outra máquina da rede **não** é aceito
 (a IA responde "IA indisponível"). Se precisar dele em outro computador, use um túnel que o exponha em `127.0.0.1`.
 Custo no local é tratado como R$ 0; os limites por hora e por documento continuam valendo.
+
+## IA hospedada da NVIDIA (provedor `nvidia`, somente testes)
+
+Em Configurações → IA escolha "NVIDIA (hospedado)" e informe a chave (20 a 256 caracteres ASCII sem espaços; o prefixo
+`nvapi-` não é exigido). A chave é **obrigatória**: sem ela a IA fica indisponível. Cada provedor tem a própria chave no cofre
+do sistema (usuário `ia-api-key-<provedor>`); a chave do slot antigo (`ia-api-key`) conta como Anthropic, e um provedor nunca
+usa a chave de outro. `ARCA_IA_API_KEY` (ambiente) vale para o provedor escolhido.
+
+- **URL fixa no código**: `https://integrate.api.nvidia.com/v1` (chamada em `/chat/completions`). Não vem de variável de
+  ambiente nem da tela; só `https` no host `integrate.api.nvidia.com`, sem usuário/consulta/fragmento, e redirecionamentos não são seguidos.
+- **Modelo**: padrão `moonshotai/kimi-k3.1-pro`; pode ser trocado por `ARCA_IA_MODELO`. A requisição usa
+  `reasoning_effort: "low"`, `seed: 0`, `stream: false`, `temperature: 0` e `max_tokens: 4096` (o raciocínio consome tokens).
+  Só `message.content` é lido; o raciocínio do modelo é ignorado. Resposta vazia ou fora do esquema => "IA indisponível".
+- `ARCA_IA_TIMEOUT_S` (padrão 60 s) também vale aqui, sem retentativa. Erro 429/5xx/timeout => "IA indisponível" (sem expor corpo nem cabeçalhos).
+- Em provedores hospedados, recortes pequenos são ampliados (cúbica) para o menor lado ter ao menos 512 px (máx. 1024 px no maior lado).
+- Custo estimado: R$ 0 (como no local); os limites por hora e por documento continuam valendo.
+- **LGPD**: a imagem selecionada é enviada à NVIDIA. Para ligar a IA num provedor hospedado a tela exige marcar uma caixa de
+  confirmação (`PUT /api/config/ia/ativa` com `{"ativa": true, "confirmo_envio_externo": true}`; sem isso, 422). A confirmação
+  fica em `ia_config.json` (ignorado no git) e é apagada ao trocar de provedor (que também desliga a IA).
+
+**Aviso:** é um serviço de **teste** (sujeito aos *NVIDIA API Trial Terms*). A política de retenção e de uso dos dados para
+treinamento **não foi confirmada**: use apenas documentos de exemplo, nunca documentos reais de clientes.

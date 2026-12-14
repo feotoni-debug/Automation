@@ -15,6 +15,7 @@ export function ConfigIA() {
   const [chave, setChave] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [confirmo, setConfirmo] = useState(false);
 
   useEffect(() => {
     obterConfigIA()
@@ -39,6 +40,11 @@ export function ConfigIA() {
   }
 
   const local = provedor === "local";
+  // O interruptor vale para o provedor SALVO; hospedado = a imagem sai desta máquina (LGPD).
+  const salvo = estado?.provedor ?? provedor;
+  const hospedado = salvo === "anthropic" || salvo === "nvidia";
+  const nomeSalvo = salvo === "nvidia" ? "NVIDIA" : "Anthropic";
+  useEffect(() => setConfirmo(false), [salvo]); // trocar de provedor exige confirmar de novo
   const textoEstado = local
     ? !estado
       ? "Consultando..."
@@ -58,16 +64,31 @@ export function ConfigIA() {
         <input
           type="checkbox"
           checked={estado?.ativa ?? false}
-          disabled={ocupado || !estado}
-          onChange={(e) => void executar(() => definirIAAtiva(e.target.checked))}
+          disabled={ocupado || !estado || (hospedado && !estado.ativa && !confirmo)}
+          onChange={(e) => {
+            const ligar = e.target.checked;
+            void executar(() => definirIAAtiva(ligar, ligar && hospedado && confirmo));
+            if (!ligar) setConfirmo(false);
+          }}
         />
         Usar IA na conferência (desligado por padrão)
       </label>
       <p className="config-ia-aviso">
-        {local
+        {salvo === "local"
           ? "Provedor local: a imagem é processada nesta máquina e nada é enviado para fora."
-          : "Ao usar a IA, a imagem selecionada é enviada ao provedor."}
+          : `Ao usar a IA, a imagem selecionada é enviada ao provedor (${nomeSalvo}). Use apenas documentos de exemplo até conferir a política de retenção e privacidade do serviço.`}
       </p>
+      {hospedado && (
+        <label className="config-ia-confirmo">
+          <input
+            type="checkbox"
+            checked={confirmo}
+            disabled={ocupado || !estado || estado.ativa}
+            onChange={(e) => setConfirmo(e.target.checked)}
+          />
+          Entendo e confirmo o envio da imagem ao provedor ({nomeSalvo}).
+        </label>
+      )}
       <form
         className="config-ia-form"
         autoComplete="off"

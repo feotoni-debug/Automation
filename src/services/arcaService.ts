@@ -378,6 +378,7 @@ export interface EstadoChaveIA {
 
 export const PROVEDORES_IA: Array<{ valor: string; rotulo: string }> = [
   { valor: "anthropic", rotulo: "Anthropic" },
+  { valor: "nvidia", rotulo: "NVIDIA (hospedado)" },
   { valor: "local", rotulo: "Local (compatível com OpenAI)" },
 ];
 
@@ -404,11 +405,11 @@ export async function removerChaveIA(): Promise<EstadoChaveIA> {
   return (await r.json()) as EstadoChaveIA;
 }
 
-export async function definirIAAtiva(ativa: boolean): Promise<EstadoChaveIA> {
+export async function definirIAAtiva(ativa: boolean, confirmoEnvioExterno = false): Promise<EstadoChaveIA> {
   const r = await fetch(`${API_URL}/api/config/ia/ativa`, {
     method: "PUT",
     headers: headersScanner({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ ativa }),
+    body: JSON.stringify(confirmoEnvioExterno ? { ativa, confirmo_envio_externo: true } : { ativa }),
   });
   if (!r.ok) throw new Error("Não foi possível alterar o interruptor de IA.");
   return (await r.json()) as EstadoChaveIA;

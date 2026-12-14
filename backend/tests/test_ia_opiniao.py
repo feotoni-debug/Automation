@@ -41,7 +41,7 @@ def test_ia_desligada_por_padrao_devolve_403_sem_chamar_provedor(client, auth, i
 
 def test_interruptor_aparece_no_estado_e_liga_desliga(client, auth, ia_env):
     assert client.get("/api/config/ia", headers=auth).json()["ativa"] is False
-    assert client.put("/api/config/ia/ativa", json={"ativa": True}, headers=auth).json()["ativa"] is True
+    assert client.put("/api/config/ia/ativa", json={"ativa": True, "confirmo_envio_externo": True}, headers=auth).json()["ativa"] is True
     assert client.get("/api/config/ia", headers=auth).json()["ativa"] is True
     assert client.put("/api/config/ia/ativa", json={"ativa": False}, headers=auth).json()["ativa"] is False
 
@@ -256,7 +256,7 @@ def test_falha_de_rede_devolve_ia_indisponivel(client, auth, ia_ligada, usar_pro
 
 def test_sem_chave_configurada_devolve_ia_indisponivel(client, auth, ia_ligada, monkeypatch):
     monkeypatch.delenv("ARCA_IA_API_KEY")
-    monkeypatch.setattr(config_ia, "_chave_cofre", lambda: None)
+    monkeypatch.setattr(config_ia, "_chave_cofre", lambda *a: None)
     r = _pedir(client, auth)
     assert r.status_code == 503 and r.json() == {"detail": "IA indisponível"}
 

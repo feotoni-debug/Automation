@@ -33,7 +33,8 @@ class ProvedorIA:
     """Contrato para trocar de provedor (e para testes usarem um provedor falso)."""
 
     modelo: str = MODELO_PADRAO
-    local: bool = False  # provedor na própria máquina: custo zero
+    local: bool = False  # provedor na própria máquina
+    custo_zero: bool = False  # custo estimado zero (local ou serviço de teste gratuito)
 
     def analisar(self, sistema: str, instrucao: str, imagens: list[tuple[str, bytes]]) -> RespostaProvedor:
         """Envia `imagens` [(rótulo, JPEG)] e devolve o texto bruto + tokens usados. Levanta IAIndisponivel."""
@@ -118,20 +119,23 @@ def _sem_cerca(texto: str) -> str:
     return texto
 
 
-class ProvedorLocal(ProvedorIA):
-    local = True
+class ProvedorOpenAICompat(ProvedorIA):
+    """Base comum para APIs compatíveis com OpenAI (/chat/completions). Subclasses definem URL, chave e extras."""
 
-    def __init__(self, url, modelo: str, chave: str | None = None, timeout: float | None = None, transporte=None):
-        self._base, self.endereco = validar_url_local(url)
+    max_tokens = MAX_TOKENS_SAIDA
+    extras: dict = {}
+
+    def __init__(self, base: str, endereco: str, modelo, chave: str | None, timeout: float | None, transporte):
         if not isinstance(modelo, str) or not modelo.strip():
             raise IAIndisponivel()
+        self._base, self.endereco = base, endereco
         self.modelo = modelo.strip()
         self._chave = chave or None
         self.timeout_s = timeout if timeout is not None else timeout_configurado()
         self._transporte = transporte
 
     def __repr__(self) -> str:  # nunca expor chave nem URL completa
-        return f"ProvedorLocal(modelo={self.modelo!r}, endereco={self.endereco!r})"
+        return f"{type(self).__name__}(modelo={self.modelo!r}, endereco={self.endereco!r})"
 
     def analisar(self, sistema, instrucao, imagens):
         import httpx
@@ -143,8 +147,9 @@ class ProvedorLocal(ProvedorIA):
             conteudo.append({"type": "image_url", "image_url": {"url": uri}})
         corpo = {
             "model": self.modelo,
-            "max_tokens": MAX_TOKENS_SAIDA,
+            "max_tokens": self.max_tokens,
             "temperature": 0,
+            **self.extras,
             "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": conteudo}],
         }
         cab = {"Authorization": f"Bearer {self._chave}"} if self._chave else {}
@@ -154,8 +159,9 @@ class ProvedorLocal(ProvedorIA):
             if r.status_code != 200:
                 raise ValueError
             dados = r.json()
+            # Só message.content: reasoning/reasoning_content (raciocínio do modelo) nunca é lido.
             texto = dados["choices"][0]["message"]["content"]
-            if not isinstance(texto, str):
+            if not isinstance(texto, str) or not texto.strip():
                 raise ValueError
             uso = dados.get("usage") if isinstance(dados.get("usage"), dict) else {}
             ent, sai = uso.get("prompt_tokens", 0), uso.get("completion_tokens", 0)
@@ -164,3 +170,51 @@ class ProvedorLocal(ProvedorIA):
             return RespostaProvedor(_sem_cerca(texto), ent, sai)
         except Exception:  # noqa: BLE001 - mensagens podem conter segredo: descartadas
             raise IAIndisponivel() from None
+
+
+class ProvedorLocal(ProvedorOpenAICompat):
+    local = True
+    custo_zero = True
+
+    def __init__(self, url, modelo: str, chave: str | None = None, timeout: float | None = None, transporte=None):
+        base, endereco = validar_url_local(url)
+        super().__init__(base, endereco, modelo, chave, timeout, transporte)
+
+
+# ---------------- Provedor NVIDIA (hospedado, API compatível com OpenAI) ----------------
+URL_NVIDIA = "https://integrate.api.nvidia.com/v1"  # FIXA: não vem de ambiente nem da tela
+HOST_NVIDIA = "integrate.api.nvidia.com"
+MODELO_PADRAO_NVIDIA = "moonshotai/kimi-k3.1-pro"
+MAX_TOKENS_NVIDIA = 4096  # o raciocínio do modelo também consome tokens
+
+
+def validar_url_nvidia(url) -> tuple[str, str]:
+    """Allowlist exata: https, host integrate.api.nvidia.com (porta padrão), sem credenciais/query/fragmento."""
+    try:
+        if not isinstance(url, str) or not url.strip() or url != url.strip():
+            raise ValueError
+        u = urlsplit(url)
+        host, porta = u.hostname, u.port
+        if u.scheme != "https" or host != HOST_NVIDIA or porta not in (None, 443):
+            raise ValueError
+        if "@" in u.netloc or u.username is not None or u.password is not None or u.query or u.fragment:
+            raise ValueError
+    except ValueError:
+        raise IAIndisponivel() from None
+    return f"https://{HOST_NVIDIA}{u.path.rstrip('/')}", HOST_NVIDIA
+
+
+def modelo_nvidia_configurado() -> str:
+    return os.environ.get("ARCA_IA_MODELO", "").strip() or MODELO_PADRAO_NVIDIA
+
+
+class ProvedorNvidia(ProvedorOpenAICompat):
+    custo_zero = True  # uso de teste (API Trial): custo estimado zero; limites por hora/documento continuam
+    max_tokens = MAX_TOKENS_NVIDIA
+    extras = {"reasoning_effort": "low", "seed": 0, "stream": False}
+
+    def __init__(self, chave, modelo: str | None = None, timeout: float | None = None, transporte=None, _url: str = URL_NVIDIA):
+        if not isinstance(chave, str) or not chave:  # chave obrigatória
+            raise IAIndisponivel()
+        base, endereco = validar_url_nvidia(_url)
+        super().__init__(base, endereco, modelo or modelo_nvidia_configurado(), chave, timeout, transporte)
