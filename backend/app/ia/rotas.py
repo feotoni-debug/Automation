@@ -1,11 +1,14 @@
 """Rotas /api/ia/*: token obrigatório, interruptor ligado, nada automático."""
 from __future__ import annotations
 
+import json
+
 import cv2
 import numpy as np
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from .. import config_ia, limites
+from ..adapters import texto_fuzz
 from . import esquema, servico
 from .limitador import LimiteIA
 from .provedor import IAIndisponivel
@@ -20,6 +23,17 @@ SISTEMA_OPINIAO = servico.PROMPT_BASE + (
     "Diga se são visualmente semelhantes. Responda SOMENTE com um objeto JSON, sem texto fora dele e sem markdown, "
     'exatamente neste formato: {"semelhante": "sim"|"nao"|"incerto", "motivo": "até 200 caracteres", '
     '"observacoes": "até 300 caracteres"}.'
+)
+
+MAX_PAGINAS_CAMPOS = 3
+MAX_ARCA_JSON = 4000
+
+SISTEMA_CAMPOS = servico.PROMPT_BASE + (
+    "Receberá imagens de página(s) de um documento físico. Extraia SOMENTE os campos pedidos, exatamente como estão "
+    "escritos, sem interpretar nem completar. Use null para o que não estiver legível. Responda SOMENTE com um objeto JSON, "
+    "sem texto fora dele e sem markdown, exatamente neste formato: "
+    '{"protocolo": "AAAA-NNNNNN" ou null, "nomes": ["nome completo", ...], "documentos": ["CPF ou CNPJ", ...], '
+    '"datas": ["AAAA-MM-DD", ...]}.'
 )
 
 
@@ -71,4 +85,36 @@ def criar_router(exigir_token) -> APIRouter:
         dados = _chamar("opiniao", protocolo, SISTEMA_OPINIAO, instrucao, imagens, esquema.validar_opiniao)
         return {"opiniao": dados}
 
+    @router.post("/campos")
+    async def campos(
+        protocolo: str = Form(""),
+        arca: str = Form(""),
+        paginas: list[UploadFile] = File(default=[]),
+    ):
+        if not 1 <= len(paginas) <= MAX_PAGINAS_CAMPOS:
+            raise HTTPException(status_code=422, detail=f"Envie de 1 a {MAX_PAGINAS_CAMPOS} páginas.")
+        ref = _ler_campos_arca(arca)
+        imagens = []
+        for i, f in enumerate(paginas, 1):
+            try:
+                imagens.append((f"Página {i}", servico.reduzir_jpeg(await _ler_imagem(f))))
+            except ValueError:
+                raise HTTPException(status_code=422, detail=limites.MSG_ARQUIVO_INVALIDO) from None
+        instrucao = "Extraia os campos do documento físico conforme o formato definido."
+        lidos = _chamar("campos", protocolo, SISTEMA_CAMPOS, instrucao, imagens, esquema.validar_campos)
+        # A comparação com a ARCA é feita em código (RapidFuzz); a IA nunca vê os dados da ARCA.
+        return {"campos": lidos, "comparacao": texto_fuzz.comparar_campos(lidos, ref) if ref is not None else None}
+
     return router
+
+
+def _ler_campos_arca(texto: str) -> dict | None:
+    if not texto:
+        return None
+    try:
+        d = json.loads(texto) if len(texto) <= MAX_ARCA_JSON else None
+    except ValueError:
+        d = None
+    if not isinstance(d, dict) or not set(d) <= set(esquema.CHAVES_CAMPOS):
+        raise HTTPException(status_code=422, detail="Campos da ARCA inválidos.")
+    return esquema.normalizar_campos(d)

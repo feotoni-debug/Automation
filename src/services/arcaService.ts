@@ -473,3 +473,36 @@ export async function pedirOpiniaoIA(dados: {
   const d = (await r.json()) as { opiniao: OpiniaoIA };
   return d.opiniao;
 }
+
+// --- Leitura de campos do documento físico (a IA só extrai; a comparação com a ARCA é feita no backend) ---
+export interface CamposLidos {
+  protocolo: string | null;
+  nomes: string[] | null;
+  documentos: string[] | null;
+  datas: string[] | null;
+}
+export type SituacaoCampo = "igual" | "parcial" | "diferente" | "nao_lido" | "sem_referencia";
+export type ComparacaoCampos = Record<keyof CamposLidos, { situacao: SituacaoCampo; similaridade: number | null }>;
+
+export async function lerCamposIA(
+  protocolo: string,
+  paginasFisico: Blob[],
+  camposArca?: Partial<CamposLidos>,
+): Promise<{ campos: CamposLidos; comparacao: ComparacaoCampos | null }> {
+  const form = new FormData();
+  form.append("protocolo", protocolo);
+  if (camposArca) form.append("arca", JSON.stringify(camposArca));
+  paginasFisico.forEach((b, i) => form.append("paginas", b, `pagina${i + 1}.png`));
+  let r: Response;
+  try {
+    r = await fetch(`${API_URL}/api/ia/campos`, { method: "POST", headers: headersScanner(), body: form });
+  } catch {
+    throw new IAIndisponivelError("IA indisponível");
+  }
+  if (r.status === 429) {
+    const d = (await r.json().catch(() => ({}))) as { detail?: string };
+    throw new Error(typeof d.detail === "string" ? d.detail : "Limite de uso da IA atingido.");
+  }
+  if (!r.ok) throw new IAIndisponivelError("IA indisponível");
+  return (await r.json()) as { campos: CamposLidos; comparacao: ComparacaoCampos | null };
+}

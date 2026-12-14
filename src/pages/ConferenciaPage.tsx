@@ -4,6 +4,7 @@ import { FRASE_AVISO } from "../types";
 import { TituloInfo } from "../components/TituloInfo";
 import { DocumentViewer } from "../components/DocumentViewer";
 import { MarcaItem } from "../components/MarcaItem";
+import { CamposIA } from "../components/CamposIA";
 import { Resumo } from "../components/Resumo";
 import { VereditoDocumento } from "../components/VereditoDocumento";
 import { ConfirmModal } from "../components/ConfirmModal";
@@ -172,6 +173,15 @@ export function ConferenciaPage({ resultado, onFinalizar, onCancelar }: Props) {
           />
         </div>
         <aside className="lista">
+          {iaAtiva && (
+            <CamposIA
+              protocolo={titulo.protocolo}
+              paginaFisico={docFisico[0]}
+              camposArca={{
+                protocolo: /^\d{4}-\d{6}$/.test(titulo.protocolo) ? titulo.protocolo : null,
+              }}
+            />
+          )}
           <h3>Assinaturas e carimbos identificados</h3>
           <ul>
             {titulo.marcas.map((m) => (

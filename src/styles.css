@@ -902,3 +902,8 @@ input, select { padding: 9px 12px; border: 1px solid var(--borda); border-radius
 .config-ia-aviso { margin: 0 0 10px; font-size: .8rem; color: var(--muted, #6c705f); }
 .opiniao-ia { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; border-top: 1px dashed var(--borda, #d5d9e0); }
 .opiniao-ia-resultado { display: flex; flex-direction: column; gap: 2px; font-size: .85rem; }
+.campos-ia { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 12px; }
+.campos-ia-resultado { margin: 0; font-size: .85rem; }
+.campos-ia-resultado dt { font-weight: 600; }
+.campos-ia-resultado dd { margin: 0 0 4px; }
+.campo-diferente { color: var(--vermelho, #b3261e); }
