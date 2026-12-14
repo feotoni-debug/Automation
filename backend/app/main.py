@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import config_ia, limites, pipeline, scanner_monitor
+from .ia import rotas as rotas_ia
 
 app = FastAPI(title="Conferência de Títulos — Aplicação Unificada")
 scanner_monitor.iniciar_monitoramento()
@@ -293,6 +294,7 @@ def scanner_simular(dados: dict = Body(default={})):
 
 app.include_router(scanner)
 app.include_router(config_ia.criar_router(exigir_token))
+app.include_router(rotas_ia.criar_router(exigir_token))
 
 
 # --- ENTREGA DO FRONTEND COMPILADO (dist/) ---

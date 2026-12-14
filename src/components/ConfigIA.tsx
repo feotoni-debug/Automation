@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   PROVEDORES_IA,
+  definirIAAtiva,
   obterConfigIA,
   removerChaveIA,
   salvarChaveIA,
@@ -46,6 +47,16 @@ export function ConfigIA() {
   return (
     <section className="config-ia" aria-labelledby="config-ia-titulo">
       <h3 id="config-ia-titulo">IA</h3>
+      <label className="config-ia-interruptor">
+        <input
+          type="checkbox"
+          checked={estado?.ativa ?? false}
+          disabled={ocupado || !estado}
+          onChange={(e) => void executar(() => definirIAAtiva(e.target.checked))}
+        />
+        Usar IA na conferência (desligado por padrão)
+      </label>
+      <p className="config-ia-aviso">Ao usar a IA, a imagem selecionada é enviada ao provedor.</p>
       <form
         className="config-ia-form"
         autoComplete="off"

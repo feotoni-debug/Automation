@@ -21,3 +21,4 @@ Disk1/
 backend/.venv/
 backend/scanner_config.json
 backend/ia_config.json
+backend/ia_uso.log

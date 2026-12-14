@@ -368,6 +368,8 @@ export interface EstadoChaveIA {
   configurada: boolean;
   final: string | null;
   origem: "ambiente" | "cofre" | null;
+  /** Interruptor geral da IA (desligado por padrão). */
+  ativa: boolean;
 }
 
 export const PROVEDORES_IA: Array<{ valor: string; rotulo: string }> = [
@@ -395,4 +397,79 @@ export async function removerChaveIA(): Promise<EstadoChaveIA> {
   const r = await fetch(`${API_URL}/api/config/ia`, { method: "DELETE", headers: headersScanner() });
   if (!r.ok) throw new Error("Não foi possível remover a chave.");
   return (await r.json()) as EstadoChaveIA;
+}
+
+export async function definirIAAtiva(ativa: boolean): Promise<EstadoChaveIA> {
+  const r = await fetch(`${API_URL}/api/config/ia/ativa`, {
+    method: "PUT",
+    headers: headersScanner({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ ativa }),
+  });
+  if (!r.ok) throw new Error("Não foi possível alterar o interruptor de IA.");
+  return (await r.json()) as EstadoChaveIA;
+}
+
+// --- Segunda opinião da IA (nunca altera status/confiança; só informa) ---
+export interface OpiniaoIA {
+  semelhante: "sim" | "nao" | "incerto";
+  motivo: string;
+  observacoes: string;
+}
+
+export class IAIndisponivelError extends Error {}
+
+/** Marca elegível para opinião: status duvidoso ou confiança entre 60 e 89. */
+export function marcaElegivelParaIA(status: string, confianca: number): boolean {
+  return status === "Possível divergência" || status === "Não localizado" || (confianca >= 60 && confianca <= 89);
+}
+
+/** Recorta a região (em % da página) de uma imagem e devolve um PNG em memória (nada vai para disco). */
+export async function recortarRegiao(
+  imagem: string,
+  regiao: { x: number; y: number; w: number; h: number },
+): Promise<Blob> {
+  const img = new Image();
+  img.src = imagem;
+  await img.decode();
+  const sx = Math.round((regiao.x / 100) * img.naturalWidth);
+  const sy = Math.round((regiao.y / 100) * img.naturalHeight);
+  const sw = Math.max(1, Math.round((regiao.w / 100) * img.naturalWidth));
+  const sh = Math.max(1, Math.round((regiao.h / 100) * img.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = sw;
+  canvas.height = sh;
+  canvas.getContext("2d")!.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+  return await new Promise<Blob>((ok, falha) =>
+    canvas.toBlob((b) => (b ? ok(b) : falha(new Error("recorte"))), "image/png"),
+  );
+}
+
+export async function pedirOpiniaoIA(dados: {
+  protocolo: string;
+  tipo: string;
+  status: string;
+  confianca: number;
+  recorteArca: Blob;
+  recorteFisico: Blob;
+}): Promise<OpiniaoIA> {
+  const form = new FormData();
+  form.append("protocolo", dados.protocolo);
+  form.append("tipo", dados.tipo);
+  form.append("status", dados.status);
+  form.append("confianca", String(Math.round(dados.confianca)));
+  form.append("recorte_arca", dados.recorteArca, "arca.png");
+  form.append("recorte_fisico", dados.recorteFisico, "fisico.png");
+  let r: Response;
+  try {
+    r = await fetch(`${API_URL}/api/ia/opiniao`, { method: "POST", headers: headersScanner(), body: form });
+  } catch {
+    throw new IAIndisponivelError("IA indisponível");
+  }
+  if (r.status === 429) {
+    const d = (await r.json().catch(() => ({}))) as { detail?: string };
+    throw new Error(typeof d.detail === "string" ? d.detail : "Limite de uso da IA atingido.");
+  }
+  if (!r.ok) throw new IAIndisponivelError("IA indisponível");
+  const d = (await r.json()) as { opiniao: OpiniaoIA };
+  return d.opiniao;
 }

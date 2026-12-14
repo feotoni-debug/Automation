@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { RegistroHistorico, ResultadoBusca, StatusConferencia } from "../types";
 import { FRASE_AVISO } from "../types";
 import { TituloInfo } from "../components/TituloInfo";
@@ -7,7 +7,7 @@ import { MarcaItem } from "../components/MarcaItem";
 import { Resumo } from "../components/Resumo";
 import { VereditoDocumento } from "../components/VereditoDocumento";
 import { ConfirmModal } from "../components/ConfirmModal";
-import { obterPaginasDeArquivo } from "../services/arcaService";
+import { obterConfigIA, obterPaginasDeArquivo } from "../services/arcaService";
 
 interface Props {
   resultado: ResultadoBusca;
@@ -35,6 +35,12 @@ export function ConferenciaPage({ resultado, onFinalizar, onCancelar }: Props) {
   );
   const [confirmando, setConfirmando] = useState(false);
   const [salvo, setSalvo] = useState(false);
+  const [iaAtiva, setIaAtiva] = useState(false);
+  useEffect(() => {
+    obterConfigIA()
+      .then((e) => setIaAtiva(e.ativa))
+      .catch(() => setIaAtiva(false)); // sem backend: IA oculta
+  }, []);
 
   const contagem = useMemo(() => {
     const v = Object.values(decisoes);
@@ -177,6 +183,8 @@ export function ConferenciaPage({ resultado, onFinalizar, onCancelar }: Props) {
                 ativa={m.id === ativaId}
                 decisao={decisoes[m.id]}
                 onSelecionar={() => selecionar(m.id)}
+                iaAtiva={iaAtiva}
+                protocolo={titulo.protocolo}
               />
             ))}
           </ul>

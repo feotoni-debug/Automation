@@ -32,16 +32,30 @@ def _erro_cofre() -> HTTPException:
     return HTTPException(status_code=500, detail="Não foi possível acessar o cofre de credenciais.")
 
 
-def _provedor_salvo() -> str:
+def _ler_config() -> dict:
     try:
-        p = json.loads(ARQUIVO_CONFIG.read_text(encoding="utf-8")).get("provedor")
-    except (OSError, ValueError, AttributeError):
-        return PROVEDOR_PADRAO
+        dados = json.loads(ARQUIVO_CONFIG.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return dados if isinstance(dados, dict) else {}
+
+
+def _provedor_salvo() -> str:
+    p = _ler_config().get("provedor")
     return p if p in PROVEDORES else PROVEDOR_PADRAO
 
 
 def _salvar_provedor(provedor: str) -> None:
-    ARQUIVO_CONFIG.write_text(json.dumps({"provedor": provedor}), encoding="utf-8")
+    ARQUIVO_CONFIG.write_text(json.dumps({**_ler_config(), "provedor": provedor}), encoding="utf-8")
+
+
+def ia_ativa() -> bool:
+    """Interruptor geral da IA (Configurações). DESLIGADO por padrão."""
+    return _ler_config().get("ativa") is True
+
+
+def definir_ativa(ativa: bool) -> None:
+    ARQUIVO_CONFIG.write_text(json.dumps({**_ler_config(), "ativa": bool(ativa)}), encoding="utf-8")
 
 
 def _chave_ambiente() -> str | None:
@@ -85,6 +99,7 @@ def _estado() -> dict:
         "configurada": chave is not None,
         "final": chave[-4:] if chave else None,
         "origem": origem,
+        "ativa": ia_ativa(),
     }
 
 
@@ -102,6 +117,16 @@ def criar_router(exigir_token) -> APIRouter:
             keyring.set_password(SERVICO_COFRE, USUARIO_COFRE, chave)
             _salvar_provedor(provedor)
         except Exception:  # noqa: BLE001 - mensagem genérica, sem eco da chave
+            raise _erro_cofre() from None
+        return _estado()
+
+    @router.put("/ativa")
+    def alternar(dados=Body(default=None)):
+        if not isinstance(dados, dict) or not isinstance(dados.get("ativa"), bool):
+            raise _erro_validacao()
+        try:
+            definir_ativa(dados["ativa"])
+        except OSError:
             raise _erro_cofre() from None
         return _estado()
 

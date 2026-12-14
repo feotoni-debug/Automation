@@ -54,7 +54,7 @@ def test_sem_token_401(client, metodo):
 def test_get_sem_chave(client, auth):
     r = client.get(ROTA, headers=auth)
     assert r.status_code == 200
-    assert r.json() == {"provedor": "anthropic", "configurada": False, "final": None, "origem": None}
+    assert r.json() == {"provedor": "anthropic", "configurada": False, "final": None, "origem": None, "ativa": False}
 
 
 def test_salvar_e_get_so_mostra_final(client, auth, cofre):
@@ -62,7 +62,7 @@ def test_salvar_e_get_so_mostra_final(client, auth, cofre):
     assert r.status_code == 200
     _sem_chave(r)
     g = client.get(ROTA, headers=auth)
-    assert g.json() == {"provedor": "anthropic", "configurada": True, "final": "abcd", "origem": "cofre"}
+    assert g.json() == {"provedor": "anthropic", "configurada": True, "final": "abcd", "origem": "cofre", "ativa": False}
     _sem_chave(g)
     assert config_ia.obter_chave_ia() == CHAVE
     assert CHAVE not in config_ia.ARQUIVO_CONFIG.read_text()
