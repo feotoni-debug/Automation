@@ -61,3 +61,23 @@ Baixe do site oficial de suporte da PFU/Ricoh para a série fi, conferindo a ass
 |---|---|
 | `ARCA_SCANNER_ROOT` | Raiz permitida para a pasta da digitalizadora (padrão `entrada_scanner/`). Só subpastas dela são aceitas em `POST /api/scanner/config`. Caminhos UNC não são aceitos; para usar um compartilhamento de rede, mapeie-o como unidade e aponte a raiz para ela. |
 | `ARCA_SCANNER_TOKEN` | Fixa o token local (por padrão é gerado a cada boot). Necessário no `vite dev`, junto com `VITE_SCANNER_TOKEN` com o mesmo valor. |
+
+## IA local (opcional, sem custo e sem enviar dados para fora)
+
+Em vez da Anthropic, a segunda opinião e a leitura de campos podem usar um modelo com visão (por exemplo um Kimi
+open source) hospedado **nesta mesma máquina**. Em Configurações → IA escolha "Local (compatível com OpenAI)"; a chave é opcional.
+O sistema não baixa nem instala modelo: suba antes um servidor com API compatível com OpenAI (`/chat/completions`,
+com imagens), como vLLM, Ollama, NVIDIA NIM ou llama.cpp (`llama-server`). Exemplo com vLLM:
+`vllm serve <modelo-com-visao> --host 127.0.0.1 --port 8000`.
+
+| Variável (ambiente do servidor; nunca pela tela) | Efeito |
+|---|---|
+| `ARCA_IA_URL_LOCAL` | Obrigatória no provedor local. Ex.: `http://127.0.0.1:8000/v1` (o sistema chama `{URL}/chat/completions`). |
+| `ARCA_IA_MODELO` | Nome exato do modelo no servidor local (obrigatório no local). |
+| `ARCA_IA_TIMEOUT_S` | Tempo máximo por chamada, em segundos (padrão 60, mínimo 5, máximo 300). Sem retentativa automática. |
+| `ARCA_IA_API_KEY` | Opcional no local: se definida (ou salva no cofre), é enviada como `Authorization: Bearer`. |
+
+**Aviso de segurança:** por proteção contra SSRF/vazamento, o endereço só pode ser `http`/`https` em `127.0.0.1`, `localhost`
+ou `::1`, sem usuário/senha na URL, e redirecionamentos não são seguidos. Servidor em outra máquina da rede **não** é aceito
+(a IA responde "IA indisponível"). Se precisar dele em outro computador, use um túnel que o exponha em `127.0.0.1`.
+Custo no local é tratado como R$ 0; os limites por hora e por documento continuam valendo.

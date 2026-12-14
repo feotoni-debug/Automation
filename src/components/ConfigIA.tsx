@@ -38,7 +38,14 @@ export function ConfigIA() {
     }
   }
 
-  const textoEstado = !estado
+  const local = provedor === "local";
+  const textoEstado = local
+    ? !estado
+      ? "Consultando..."
+      : estado.provedor === "local" && estado.pronto
+        ? `Servidor local pronto (${estado.endereco}). Chave opcional.`
+        : "Servidor local não configurado: defina ARCA_IA_URL_LOCAL (127.0.0.1 ou localhost) e ARCA_IA_MODELO no servidor."
+    : !estado
     ? "Consultando..."
     : estado.configurada
       ? `Chave configurada (termina em ...${estado.final})${estado.origem === "ambiente" ? " — definida por variável de ambiente" : ""}`
@@ -56,13 +63,17 @@ export function ConfigIA() {
         />
         Usar IA na conferência (desligado por padrão)
       </label>
-      <p className="config-ia-aviso">Ao usar a IA, a imagem selecionada é enviada ao provedor.</p>
+      <p className="config-ia-aviso">
+        {local
+          ? "Provedor local: a imagem é processada nesta máquina e nada é enviado para fora."
+          : "Ao usar a IA, a imagem selecionada é enviada ao provedor."}
+      </p>
       <form
         className="config-ia-form"
         autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault();
-          if (chave) void executar(() => salvarChaveIA(provedor, chave));
+          if (chave || local) void executar(() => salvarChaveIA(provedor, chave || undefined));
         }}
       >
         <label>
@@ -76,7 +87,7 @@ export function ConfigIA() {
           </select>
         </label>
         <label>
-          Chave da API
+          {local ? "Chave da API (opcional)" : "Chave da API"}
           <input
             type="password"
             name="chave-api-ia"
@@ -87,7 +98,7 @@ export function ConfigIA() {
             disabled={ocupado}
           />
         </label>
-        <button type="submit" className="btn pequeno" disabled={ocupado || !chave}>
+        <button type="submit" className="btn pequeno" disabled={ocupado || (!local && !chave)}>
           Salvar
         </button>
         <button

@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import base64
 import os
+import re
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 MODELO_PADRAO = "claude-haiku-5-5"
 MAX_TOKENS_SAIDA = 600
@@ -31,6 +33,7 @@ class ProvedorIA:
     """Contrato para trocar de provedor (e para testes usarem um provedor falso)."""
 
     modelo: str = MODELO_PADRAO
+    local: bool = False  # provedor na própria máquina: custo zero
 
     def analisar(self, sistema: str, instrucao: str, imagens: list[tuple[str, bytes]]) -> RespostaProvedor:
         """Envia `imagens` [(rótulo, JPEG)] e devolve o texto bruto + tokens usados. Levanta IAIndisponivel."""
@@ -68,4 +71,96 @@ class ProvedorAnthropic(ProvedorIA):
             texto = "".join(b.text for b in resp.content if getattr(b, "type", None) == "text")
             return RespostaProvedor(texto, int(resp.usage.input_tokens), int(resp.usage.output_tokens))
         except Exception:  # noqa: BLE001 - o texto da exceção pode conter segredo: descartado
+            raise IAIndisponivel() from None
+
+
+# ---------------- Provedor local (API compatível com OpenAI: vLLM, Ollama, NIM, llama.cpp) ----------------
+HOSTS_LOCAIS = {"127.0.0.1", "localhost", "::1"}
+TIMEOUT_PADRAO_S, TIMEOUT_MIN_S, TIMEOUT_MAX_S = 60.0, 5.0, 300.0
+_CERCA = re.compile(r"\A\s*```[A-Za-z]*[ \t]*\r?\n(.*?)\r?\n?```\s*\Z", re.DOTALL)
+
+
+def timeout_configurado() -> float:
+    """ARCA_IA_TIMEOUT_S: padrão 60, mínimo 5, máximo 300 (valor inválido volta ao padrão)."""
+    try:
+        v = float(os.environ.get("ARCA_IA_TIMEOUT_S", ""))
+    except ValueError:
+        return TIMEOUT_PADRAO_S
+    if v != v:  # NaN
+        return TIMEOUT_PADRAO_S
+    return min(max(v, TIMEOUT_MIN_S), TIMEOUT_MAX_S)
+
+
+def validar_url_local(url) -> tuple[str, str]:
+    """Aceita só http/https em 127.0.0.1, localhost ou ::1, sem credenciais. Devolve (base, 'host:porta').
+    Qualquer outra coisa => IAIndisponivel (anti-SSRF: nenhum dado sai desta máquina)."""
+    try:
+        if not isinstance(url, str) or not url.strip():
+            raise ValueError
+        u = urlsplit(url.strip())
+        host, porta = u.hostname, u.port  # .port levanta ValueError se inválida
+        if u.scheme not in ("http", "https") or host not in HOSTS_LOCAIS:
+            raise ValueError
+        if "@" in u.netloc or u.username is not None or u.password is not None or u.query or u.fragment:
+            raise ValueError
+    except ValueError:
+        raise IAIndisponivel() from None
+    h = f"[{host}]" if ":" in host else host
+    endereco = f"{h}:{porta}" if porta else h
+    return f"{u.scheme}://{endereco}{u.path.rstrip('/')}", endereco
+
+
+def _sem_cerca(texto: str) -> str:
+    """Remove UMA cerca markdown envolvendo todo o texto; qualquer outra coisa fica para o esquema estrito."""
+    m = _CERCA.match(texto)
+    if m and "```" not in m.group(1):
+        return m.group(1)
+    return texto
+
+
+class ProvedorLocal(ProvedorIA):
+    local = True
+
+    def __init__(self, url, modelo: str, chave: str | None = None, timeout: float | None = None, transporte=None):
+        self._base, self.endereco = validar_url_local(url)
+        if not isinstance(modelo, str) or not modelo.strip():
+            raise IAIndisponivel()
+        self.modelo = modelo.strip()
+        self._chave = chave or None
+        self.timeout_s = timeout if timeout is not None else timeout_configurado()
+        self._transporte = transporte
+
+    def __repr__(self) -> str:  # nunca expor chave nem URL completa
+        return f"ProvedorLocal(modelo={self.modelo!r}, endereco={self.endereco!r})"
+
+    def analisar(self, sistema, instrucao, imagens):
+        import httpx
+
+        conteudo: list[dict] = [{"type": "text", "text": instrucao}]
+        for rotulo, jpeg in imagens:
+            conteudo.append({"type": "text", "text": f"{rotulo}:"})
+            uri = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii")
+            conteudo.append({"type": "image_url", "image_url": {"url": uri}})
+        corpo = {
+            "model": self.modelo,
+            "max_tokens": MAX_TOKENS_SAIDA,
+            "temperature": 0,
+            "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": conteudo}],
+        }
+        cab = {"Authorization": f"Bearer {self._chave}"} if self._chave else {}
+        try:
+            with httpx.Client(timeout=self.timeout_s, follow_redirects=False, transport=self._transporte) as c:
+                r = c.post(self._base + "/chat/completions", json=corpo, headers=cab)
+            if r.status_code != 200:
+                raise ValueError
+            dados = r.json()
+            texto = dados["choices"][0]["message"]["content"]
+            if not isinstance(texto, str):
+                raise ValueError
+            uso = dados.get("usage") if isinstance(dados.get("usage"), dict) else {}
+            ent, sai = uso.get("prompt_tokens", 0), uso.get("completion_tokens", 0)
+            ent = ent if isinstance(ent, int) and not isinstance(ent, bool) and ent >= 0 else 0
+            sai = sai if isinstance(sai, int) and not isinstance(sai, bool) and sai >= 0 else 0
+            return RespostaProvedor(_sem_cerca(texto), ent, sai)
+        except Exception:  # noqa: BLE001 - mensagens podem conter segredo: descartadas
             raise IAIndisponivel() from None

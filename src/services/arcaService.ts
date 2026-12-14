@@ -370,10 +370,15 @@ export interface EstadoChaveIA {
   origem: "ambiente" | "cofre" | null;
   /** Interruptor geral da IA (desligado por padrão). */
   ativa: boolean;
+  /** Só no provedor local: ARCA_IA_URL_LOCAL válida. */
+  pronto?: boolean;
+  /** Só no provedor local: host:porta (nunca a URL completa). */
+  endereco?: string | null;
 }
 
 export const PROVEDORES_IA: Array<{ valor: string; rotulo: string }> = [
   { valor: "anthropic", rotulo: "Anthropic" },
+  { valor: "local", rotulo: "Local (compatível com OpenAI)" },
 ];
 
 export async function obterConfigIA(): Promise<EstadoChaveIA> {
@@ -382,11 +387,11 @@ export async function obterConfigIA(): Promise<EstadoChaveIA> {
   return (await r.json()) as EstadoChaveIA;
 }
 
-export async function salvarChaveIA(provedor: string, chave: string): Promise<EstadoChaveIA> {
+export async function salvarChaveIA(provedor: string, chave?: string): Promise<EstadoChaveIA> {
   const r = await fetch(`${API_URL}/api/config/ia`, {
     method: "POST",
     headers: headersScanner({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ provedor, chave }),
+    body: JSON.stringify(chave ? { provedor, chave } : { provedor }),
   });
   if (r.status === 422) throw new Error("Chave inválida: use de 20 a 256 caracteres, sem espaços nem quebras de linha.");
   if (!r.ok) throw new Error("Não foi possível salvar a chave.");

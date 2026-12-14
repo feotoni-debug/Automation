@@ -46,7 +46,9 @@ def teto_diario_brl() -> float:
     return _num("ARCA_IA_TETO_DIARIO_BRL", 20.0, float)
 
 
-def estimar_custo_brl(modelo: str, tokens_entrada: int, tokens_saida: int) -> float:
+def estimar_custo_brl(modelo: str, tokens_entrada: int, tokens_saida: int, local: bool = False) -> float:
+    if local:
+        return 0.0  # modelo na própria máquina: custo zero
     p_in, p_out = PRECO_USD_POR_MTOK.get(modelo) or max(PRECO_USD_POR_MTOK.values())  # desconhecido: o mais caro
     return (tokens_entrada * p_in + tokens_saida * p_out) / 1_000_000 * USD_BRL
 

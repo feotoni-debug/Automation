@@ -8,6 +8,7 @@ watchdog>=4.0
 rapidfuzz>=3.0
 keyring==25.7.0
 anthropic==2.20.0
+httpx==0.28.1
 
 # --- Opcional: DocTamper (detecção de adulteração de texto) ---
 # Requer GPU NVIDIA e os pesos do modelo (veja backend/README.md).

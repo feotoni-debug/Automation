@@ -12,7 +12,9 @@ import numpy as np
 
 from .. import config_ia
 from . import limitador, uso_log
-from .provedor import IAIndisponivel, ProvedorAnthropic, ProvedorIA, modelo_configurado
+import os
+
+from .provedor import IAIndisponivel, ProvedorAnthropic, ProvedorIA, ProvedorLocal, modelo_configurado
 
 TIMEOUT_S = 30
 LADO_MAX_PX = 1024
@@ -28,6 +30,13 @@ PROMPT_BASE = (
 
 
 def criar_provedor() -> ProvedorIA:
+    if config_ia.provedor_escolhido() == "local":
+        # URL e modelo vêm só do ambiente do servidor; a URL é validada aqui (anti-SSRF).
+        return ProvedorLocal(
+            os.environ.get("ARCA_IA_URL_LOCAL", ""),
+            os.environ.get("ARCA_IA_MODELO", ""),
+            chave=config_ia.obter_chave_ia(),  # opcional no local
+        )
     chave = config_ia.obter_chave_ia()  # a chave só existe aqui e dentro do provedor
     if not chave:
         raise IAIndisponivel()
@@ -66,7 +75,8 @@ def executar(
 
     try:
         futuro = _executor.submit(provedor.analisar, sistema, instrucao, imagens)
-        resp = futuro.result(timeout=TIMEOUT_S)
+        espera = TIMEOUT_S if not provedor.local else provedor.timeout_s + 5  # httpx já aplica o timeout real
+        resp = futuro.result(timeout=espera)
     except FuturoTimeout:
         uso_log.registrar(prot, funcao, ms(), "erro")
         log.warning("ia %s: timeout", funcao)
@@ -76,7 +86,7 @@ def executar(
         log.warning("ia %s: falha do provedor (%s)", funcao, type(e).__name__)
         raise IAIndisponivel() from None
 
-    limitador.registrar_custo(limitador.estimar_custo_brl(provedor.modelo, resp.tokens_entrada, resp.tokens_saida))
+    limitador.registrar_custo(limitador.estimar_custo_brl(provedor.modelo, resp.tokens_entrada, resp.tokens_saida, local=provedor.local))
     try:
         dados = validar(resp.texto)
     except ValueError:
