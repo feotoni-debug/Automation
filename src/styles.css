@@ -890,3 +890,11 @@ input, select { padding: 9px 12px; border: 1px solid var(--borda); border-radius
     max-height: 340px;
   }
 }
+
+.config-ia { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--borda, #d5d9e0); border-radius: 8px; }
+.config-ia h3 { margin: 0 0 8px; font-size: .95rem; }
+.config-ia-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.config-ia-form label { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; }
+.config-ia-form input { min-width: 320px; padding: 5px 10px; font-size: .85rem; }
+.config-ia-estado { margin: 8px 0 0; font-size: .85rem; }
+.config-ia-erro { margin: 6px 0 0; font-size: .85rem; color: #b42318; }

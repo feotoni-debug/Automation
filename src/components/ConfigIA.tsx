@@ -1,0 +1,101 @@
+import { useEffect, useState } from "react";
+import {
+  PROVEDORES_IA,
+  obterConfigIA,
+  removerChaveIA,
+  salvarChaveIA,
+  type EstadoChaveIA,
+} from "../services/arcaService";
+
+/** Seção "IA": a chave vive só no campo enquanto se digita; é limpa após salvar. */
+export function ConfigIA() {
+  const [estado, setEstado] = useState<EstadoChaveIA | null>(null);
+  const [provedor, setProvedor] = useState(PROVEDORES_IA[0].valor);
+  const [chave, setChave] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  useEffect(() => {
+    obterConfigIA()
+      .then((e) => {
+        setEstado(e);
+        if (PROVEDORES_IA.some((p) => p.valor === e.provedor)) setProvedor(e.provedor);
+      })
+      .catch(() => setErro("Não foi possível consultar a configuração de IA."));
+  }, []);
+
+  async function executar(acao: () => Promise<EstadoChaveIA>) {
+    setOcupado(true);
+    setErro(null);
+    try {
+      setEstado(await acao());
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Erro inesperado.");
+    } finally {
+      setChave("");
+      setOcupado(false);
+    }
+  }
+
+  const textoEstado = !estado
+    ? "Consultando..."
+    : estado.configurada
+      ? `Chave configurada (termina em ...${estado.final})${estado.origem === "ambiente" ? " — definida por variável de ambiente" : ""}`
+      : "Nenhuma chave configurada";
+
+  return (
+    <section className="config-ia" aria-labelledby="config-ia-titulo">
+      <h3 id="config-ia-titulo">IA</h3>
+      <form
+        className="config-ia-form"
+        autoComplete="off"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (chave) void executar(() => salvarChaveIA(provedor, chave));
+        }}
+      >
+        <label>
+          Provedor
+          <select value={provedor} onChange={(e) => setProvedor(e.target.value)} disabled={ocupado}>
+            {PROVEDORES_IA.map((p) => (
+              <option key={p.valor} value={p.valor}>
+                {p.rotulo}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Chave da API
+          <input
+            type="password"
+            name="chave-api-ia"
+            autoComplete="off"
+            spellCheck={false}
+            value={chave}
+            onChange={(e) => setChave(e.target.value)}
+            disabled={ocupado}
+          />
+        </label>
+        <button type="submit" className="btn pequeno" disabled={ocupado || !chave}>
+          Salvar
+        </button>
+        <button
+          type="button"
+          className="btn secundario pequeno"
+          disabled={ocupado || !estado?.configurada || estado.origem === "ambiente"}
+          onClick={() => void executar(removerChaveIA)}
+        >
+          Remover
+        </button>
+      </form>
+      <p className="config-ia-estado" role="status">
+        {textoEstado}
+      </p>
+      {erro && (
+        <p className="config-ia-erro" role="alert">
+          {erro}
+        </p>
+      )}
+    </section>
+  );
+}

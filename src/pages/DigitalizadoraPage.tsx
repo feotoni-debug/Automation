@@ -10,6 +10,7 @@ import {
   simularDigitalizacaoScanner,
   type ArquivoScanner,
 } from "../services/arcaService";
+import { ConfigIA } from "../components/ConfigIA";
 import { IconeArquivo, IconeLixeira, IconePasta, IconeScanner } from "../components/IconesAnimados";
 
 interface Props {
@@ -297,6 +298,8 @@ export function DigitalizadoraPage({
           </div>
         )}
       </div>
+
+      <ConfigIA />
 
       {avisoNovoScan && (
         <div className="alerta sucesso scanner-alerta-novo" role="status">

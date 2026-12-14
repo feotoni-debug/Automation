@@ -12,12 +12,13 @@ import secrets
 
 import cv2
 from fastapi import APIRouter, Body, Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import pipeline, scanner_monitor
+from . import config_ia, pipeline, scanner_monitor
 
 app = FastAPI(title="Conferência de Títulos — Aplicação Unificada")
 scanner_monitor.iniciar_monitoramento()
@@ -46,6 +47,13 @@ app.add_middleware(
 def exigir_token(x_scanner_token: str | None = Header(default=None)) -> None:
     if not x_scanner_token or not secrets.compare_digest(x_scanner_token.encode(), TOKEN_LOCAL.encode()):
         raise HTTPException(status_code=401, detail="Token local ausente ou inválido.")
+
+
+@app.exception_handler(RequestValidationError)
+async def _validacao_sem_eco(_request, exc: RequestValidationError):
+    """422 padrão do FastAPI ecoa o `input` (pode ser uma chave de API): devolve só local, tipo e msg."""
+    erros = [{"loc": list(e.get("loc", ())), "type": e.get("type"), "msg": e.get("msg")} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": erros})
 
 
 scanner = APIRouter(prefix="/api/scanner", dependencies=[Depends(exigir_token)])
@@ -260,6 +268,7 @@ def scanner_simular(dados: dict = Body(default={})):
 
 
 app.include_router(scanner)
+app.include_router(config_ia.criar_router(exigir_token))
 
 
 # --- ENTREGA DO FRONTEND COMPILADO (dist/) ---

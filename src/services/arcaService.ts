@@ -360,3 +360,39 @@ export async function alterarPastaScanner(pastaScanner: string): Promise<{ pasta
   _pastaScannerFallback = pastaScanner.trim() || _pastaScannerFallback;
   return { pastaScanner: _pastaScannerFallback, watchdogAtivo: true };
 }
+
+// --- Chave da API de IA ---
+// A chave só trafega no POST; nunca é guardada no front (sem storage, estado global ou VITE_*).
+export interface EstadoChaveIA {
+  provedor: string;
+  configurada: boolean;
+  final: string | null;
+  origem: "ambiente" | "cofre" | null;
+}
+
+export const PROVEDORES_IA: Array<{ valor: string; rotulo: string }> = [
+  { valor: "anthropic", rotulo: "Anthropic" },
+];
+
+export async function obterConfigIA(): Promise<EstadoChaveIA> {
+  const r = await fetch(`${API_URL}/api/config/ia`, { headers: headersScanner() });
+  if (!r.ok) throw new Error("Não foi possível consultar a configuração de IA.");
+  return (await r.json()) as EstadoChaveIA;
+}
+
+export async function salvarChaveIA(provedor: string, chave: string): Promise<EstadoChaveIA> {
+  const r = await fetch(`${API_URL}/api/config/ia`, {
+    method: "POST",
+    headers: headersScanner({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ provedor, chave }),
+  });
+  if (r.status === 422) throw new Error("Chave inválida: use de 20 a 256 caracteres, sem espaços nem quebras de linha.");
+  if (!r.ok) throw new Error("Não foi possível salvar a chave.");
+  return (await r.json()) as EstadoChaveIA;
+}
+
+export async function removerChaveIA(): Promise<EstadoChaveIA> {
+  const r = await fetch(`${API_URL}/api/config/ia`, { method: "DELETE", headers: headersScanner() });
+  if (!r.ok) throw new Error("Não foi possível remover a chave.");
+  return (await r.json()) as EstadoChaveIA;
+}
