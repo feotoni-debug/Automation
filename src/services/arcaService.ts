@@ -233,7 +233,7 @@ export interface EstadoScanner {
 }
 
 // Estado de fallback em memória caso apenas o Vite frontend esteja aberto sem a API Python
-let _pastaScannerFallback = "D:\\ARCAri Automation\\entrada_scanner";
+let _pastaScannerFallback = "C:\\Digitalizações";
 let _arquivosFallback: Array<ArquivoScanner & { paginasImgs: string[] }> = [];
 
 export async function listarArquivosScanner(): Promise<EstadoScanner> {

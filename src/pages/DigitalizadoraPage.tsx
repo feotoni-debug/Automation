@@ -41,7 +41,7 @@ export function DigitalizadoraPage({
   onCompararDireto,
   onAtualizarTotalFila,
 }: Props) {
-  const [pastaScanner, setPastaScanner] = useState("D:\\ARCAri Automation\\entrada_scanner");
+  const [pastaScanner, setPastaScanner] = useState("C:\\Digitalizações");
 
   const [watchdogAtivo, setWatchdogAtivo] = useState(true);
   const [arquivos, setArquivos] = useState<ArquivoScanner[]>([]);

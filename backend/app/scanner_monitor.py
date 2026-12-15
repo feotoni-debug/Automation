@@ -31,7 +31,9 @@ except Exception:  # noqa: BLE001
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 CONFIG_FILE = Path(__file__).resolve().parents[1] / "scanner_config.json"
-DEFAULT_SCANNER_DIR = ROOT_DIR / "entrada_scanner"
+# Padrão: C:\Digitalizações no Windows (pasta onde o scanner EPSON salva); fora do Windows, entrada_scanner/.
+# ARCA_SCANNER_ROOT sobrepõe o padrão.
+DEFAULT_SCANNER_DIR = Path("C:\\Digitalizações") if os.name == "nt" else ROOT_DIR / "entrada_scanner"
 
 # Raiz definida no servidor (admin): só subpastas dela podem ser monitoradas.
 RAIZ_PERMITIDA = Path(os.environ.get("ARCA_SCANNER_ROOT") or DEFAULT_SCANNER_DIR).resolve()
@@ -44,7 +46,7 @@ _CACHE_MAX = 64  # LRU de tamanho fixo
 _CACHE_PREVIA: OrderedDict[tuple[str, int, int], dict[str, Any]] = OrderedDict()
 _ULTIMO_EVENTO_TS: float = time.time()
 _OBSERVER: Any = None
-_PASTA_ATUAL: Path = DEFAULT_SCANNER_DIR
+_PASTA_ATUAL: Path = RAIZ_PERMITIDA
 
 
 def validar_pasta_permitida(caminho: str) -> Path:
