@@ -126,7 +126,7 @@ def test_simular_recusa_protocolo_invalido(client, auth, raiz, protocolo):
 def test_simular_aceita_protocolo_valido(client, auth, raiz):
     r = client.post("/api/scanner/simular", json={"protocolo": "2026-000123"}, headers=auth)
     assert r.status_code == 200, r.text
-    assert len(list(raiz.glob("Scan_PaperStream_2026-000123_*.pdf"))) == 1
+    assert len(list(raiz.glob("Scan_EPSON_2026-000123_*.pdf"))) == 1
 
 
 def test_destino_fora_da_pasta_e_recusado(raiz, monkeypatch):

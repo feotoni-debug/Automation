@@ -225,7 +225,7 @@ async def comparar(
     }
 
 
-# --- MONITORAMENTO EM TEMPO REAL DA DIGITALIZADORA (PaperStream / SMB) ---
+# --- MONITORAMENTO EM TEMPO REAL DA DIGITALIZADORA (scanner EPSON / SMB) ---
 @scanner.get("/arquivos")
 def scanner_listar():
     return scanner_monitor.listar_arquivos()

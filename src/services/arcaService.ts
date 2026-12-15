@@ -213,7 +213,7 @@ export async function getTituloPorProtocolo(
 
 export const protocolosDeExemplo = Object.keys(titulosMock);
 
-// --- INTEGRAÇÃO COM A DIGITALIZADORA (PaperStream Capture / Watchdog) ---
+// --- INTEGRAÇÃO COM A DIGITALIZADORA (scanner EPSON / Watchdog) ---
 
 export interface ArquivoScanner {
   nome: string;
@@ -312,7 +312,7 @@ export async function simularDigitalizacaoScanner(protocolo = "2026-000123"): Pr
   const agora = new Date();
   const hhmmss = agora.toTimeString().slice(0, 8).replace(/:/g, "");
   const novo: ArquivoScanner & { paginasImgs: string[] } = {
-    nome: `Scan_PaperStream_${prot}_${hhmmss}.pdf`,
+    nome: `Scan_EPSON_${prot}_${hhmmss}.pdf`,
     tamanho: 184320,
     modificadoEm: agora.toISOString(),
     mtimeMs: agora.getTime(),
@@ -342,23 +342,6 @@ export async function limparFilaScanner(): Promise<void> {
     // Fallback local
   }
   _arquivosFallback = [];
-}
-
-export async function alterarPastaScanner(pastaScanner: string): Promise<{ pastaScanner: string; watchdogAtivo: boolean }> {
-  try {
-    const r = await fetch(`${API_URL}/api/scanner/config`, {
-      method: "POST",
-      headers: headersScanner({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ pastaScanner }),
-    });
-    if (r.ok) {
-      return (await r.json()) as { pastaScanner: string; watchdogAtivo: boolean };
-    }
-  } catch {
-    // Fallback local
-  }
-  _pastaScannerFallback = pastaScanner.trim() || _pastaScannerFallback;
-  return { pastaScanner: _pastaScannerFallback, watchdogAtivo: true };
 }
 
 // --- Chave da API de IA ---

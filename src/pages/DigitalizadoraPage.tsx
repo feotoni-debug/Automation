@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  alterarPastaScanner,
   baixarArquivoScannerComoFile,
   excluirArquivoScanner,
   limparFilaScanner,
@@ -43,9 +42,6 @@ export function DigitalizadoraPage({
   onAtualizarTotalFila,
 }: Props) {
   const [pastaScanner, setPastaScanner] = useState("D:\\ARCAri Automation\\entrada_scanner");
-  const [editandoPasta, setEditandoPasta] = useState(false);
-  const [novaPastaInput, setNovaPastaInput] = useState("");
-  const [copiado, setCopiado] = useState(false);
 
   const [watchdogAtivo, setWatchdogAtivo] = useState(true);
   const [arquivos, setArquivos] = useState<ArquivoScanner[]>([]);
@@ -137,25 +133,6 @@ export function DigitalizadoraPage({
     }
   };
 
-  const handleCopiarPasta = async () => {
-    try {
-      await navigator.clipboard.writeText(pastaScanner);
-      setCopiado(true);
-      setTimeout(() => setCopiado(false), 2500);
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleSalvarPasta = async () => {
-    if (!novaPastaInput.trim()) return;
-    const res = await alterarPastaScanner(novaPastaInput);
-    setPastaScanner(res.pastaScanner);
-    setWatchdogAtivo(res.watchdogAtivo);
-    setEditandoPasta(false);
-    await carregarFila();
-  };
-
   const handleExcluir = async (nome: string) => {
     await excluirArquivoScanner(nome);
     await carregarFila();
@@ -205,7 +182,7 @@ export function DigitalizadoraPage({
       <div className="scanner-cabecalho">
         <div className="scanner-titulo-bloco">
           <div className="scanner-titulo-linha">
-            <h2>Entrada da Digitalizadora (PaperStream)</h2>
+            <h2>Entrada da Digitalizadora</h2>
             <span className={`scanner-status-pill ${watchdogAtivo ? "ativo" : ""}`}>
               <span className="status-ponto" />
               {watchdogAtivo
@@ -214,7 +191,7 @@ export function DigitalizadoraPage({
             </span>
           </div>
           <p className="muted">
-            Sempre que você apertar o botão físico na <strong>fi-8170</strong> ou <strong>fi-7140</strong>, o PDF salvo pelo PaperStream Capture aparece automaticamente aqui com prévia instantânea.
+            Sempre que você digitalizar no scanner <strong>EPSON</strong>, o PDF salvo na pasta monitorada aparece automaticamente aqui com prévia instantânea.
           </p>
         </div>
 
@@ -251,54 +228,6 @@ export function DigitalizadoraPage({
         </div>
       </div>
 
-      {/* Barra da pasta configurada no PaperStream Capture */}
-      <div className="scanner-pasta-bar">
-        <div className="scanner-pasta-info">
-          <IconePasta className="scanner-pasta-ico" />
-          <div>
-            <span className="scanner-pasta-label">Pasta de destino configurada no PaperStream Capture:</span>
-            {!editandoPasta ? (
-              <code className="scanner-pasta-code">{pastaScanner}</code>
-            ) : (
-              <div className="scanner-pasta-edit">
-                <input
-                  value={novaPastaInput}
-                  onChange={(e) => setNovaPastaInput(e.target.value)}
-                  placeholder="Ex.: D:\ARCAri Automation\entrada_scanner"
-                />
-                <button type="button" className="btn pequeno" onClick={handleSalvarPasta}>
-                  Salvar pasta
-                </button>
-                <button
-                  type="button"
-                  className="btn secundario pequeno"
-                  onClick={() => setEditandoPasta(false)}
-                >
-                  Cancelar
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-        {!editandoPasta && (
-          <div className="scanner-pasta-botoes">
-            <button type="button" className="btn secundario pequeno" onClick={handleCopiarPasta}>
-              {copiado ? "✓ Caminho copiado!" : "Copiar caminho"}
-            </button>
-            <button
-              type="button"
-              className="btn secundario pequeno"
-              onClick={() => {
-                setNovaPastaInput(pastaScanner);
-                setEditandoPasta(true);
-              }}
-            >
-              Trocar pasta
-            </button>
-          </div>
-        )}
-      </div>
-
       <ConfigIA />
 
       {avisoNovoScan && (
@@ -317,12 +246,12 @@ export function DigitalizadoraPage({
           </div>
           <h3>Aguardando documentos da digitalizadora…</h3>
           <p className="muted">
-            Coloque as folhas na bandeja da sua <strong>fi-8170</strong> ou <strong>fi-7140</strong> e pressione o botão físico <strong>Scan</strong>, ou clique abaixo para testar agora mesmo.
+            Coloque as folhas no scanner <strong>EPSON</strong> e digitalize, ou clique abaixo para testar agora mesmo.
           </p>
           <div className="scanner-vazio-passos">
-            <span>1. Abra o <b>PaperStream Capture</b></span>
-            <span>2. Defina a pasta de saída como <code>{pastaScanner}</code></span>
-            <span>3. Aperte o botão no scanner — o documento cairá aqui na hora!</span>
+            <span>1. Abra o software do scanner EPSON</span>
+            <span>2. Configure a pasta de saída como <code>{pastaScanner}</code></span>
+            <span>3. Digitalize — o documento cairá aqui na hora!</span>
           </div>
           <button
             type="button"

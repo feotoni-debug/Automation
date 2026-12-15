@@ -463,7 +463,7 @@ input, select { padding: 9px 12px; border: 1px solid var(--borda); border-radius
 .veredito-numeros b { font-size: 1rem; margin-right: 3px; }
 .veredito-numeros .ok { color: var(--verde); } .veredito-numeros .warn { color: #7a5c00; } .veredito-numeros .bad { color: var(--vermelho); }
 
-/* --- ABA DIGITALIZADORA (PAPERSTREAM / WATCHDOG) --- */
+/* --- ABA DIGITALIZADORA (EPSON / WATCHDOG) --- */
 .nav-badge {
   background: var(--verde);
   color: #fff;
@@ -550,61 +550,6 @@ input, select { padding: 9px 12px; border: 1px solid var(--borda); border-radius
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-.scanner-pasta-bar {
-  background: #f3f6ee;
-  border: 1px solid #ccdcb6;
-  border-radius: 8px;
-  padding: 10px 16px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.scanner-pasta-info {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  flex: 1;
-}
-.scanner-pasta-ico {
-  width: 22px;
-  height: 22px;
-  color: var(--azul);
-  flex-shrink: 0;
-}
-.scanner-pasta-label {
-  font-size: .82rem;
-  color: var(--muted);
-  margin-right: 8px;
-}
-.scanner-pasta-code {
-  background: #fff;
-  border: 1px solid #ccdcb6;
-  padding: 3px 9px;
-  border-radius: 5px;
-  font-size: .85rem;
-  color: var(--azul);
-  font-weight: 600;
-}
-.scanner-pasta-edit {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-top: 4px;
-}
-.scanner-pasta-edit input {
-  min-width: 320px;
-  padding: 5px 10px;
-  font-size: .85rem;
-}
-.scanner-pasta-botoes {
-  display: flex;
-  gap: 6px;
 }
 
 .scanner-alerta-novo {
@@ -865,21 +810,37 @@ input, select { padding: 9px 12px; border: 1px solid var(--borda); border-radius
   padding: 16px;
   display: flex;
   justify-content: center;
-  max-height: 72vh;
-  overflow: auto;
+  align-items: flex-start;
 }
 .scanner-folha-moldura {
   background: #fff;
   box-shadow: 0 6px 20px rgba(22,36,15,.15);
   border-radius: 4px;
-  max-width: 740px;
-  width: 100%;
+  max-width: 100%;
   overflow: hidden;
 }
 .scanner-folha-moldura img {
-  width: 100%;
-  height: auto;
   display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  /* pagina inteira visivel de uma vez: altura limitada a viewport menos cabecalho/miniaturas/padding */
+  max-height: calc(100vh - 300px);
+  min-height: 320px;
+  object-fit: contain;
+}
+@media (max-width: 720px) {
+  .scanner-palco-doc { padding: 8px; }
+  .scanner-folha-moldura img { max-height: calc(100vh - 120px); min-height: 0; }
+}
+
+@media (max-width: 1020px) {
+  .scanner-grid {
+    grid-template-columns: 1fr;
+  }
+  .scanner-fila {
+    max-height: 340px;
+  }
 }
 
 @media (max-width: 1020px) {

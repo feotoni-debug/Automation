@@ -1,5 +1,5 @@
 """
-Monitoramento em tempo real da pasta de saída da digitalizadora (PaperStream Capture / SMB)
+Monitoramento em tempo real da pasta de saída da digitalizadora (scanner EPSON / SMB)
 usando Watchdog + cache inteligente de miniaturas e páginas.
 """
 from __future__ import annotations
@@ -134,7 +134,7 @@ def _img_para_data_url(img: np.ndarray, max_largura: int | None = None) -> str:
 def _extrair_resumo_arquivo(caminho: Path) -> dict[str, Any] | None:
     """
     Lê contagem de páginas e gera miniatura da 1ª página.
-    Se o arquivo ainda estiver sendo gravado pelo PaperStream Capture, retorna None.
+    Se o arquivo ainda estiver sendo gravado pelo software do scanner, retorna None.
     """
     try:
         stat = caminho.stat()
@@ -324,7 +324,7 @@ def limpar_todos_arquivos() -> int:
 def simular_digitalizacao(protocolo: str = "2026-000123") -> dict[str, Any]:
     """
     Gera um PDF multipágina simulando um documento físico recém-digitalizado
-    pela Ricoh fi-8170 / Fujitsu fi-7140 na pasta monitorada.
+    pelo scanner EPSON na pasta monitorada.
     """
     global _ULTIMO_EVENTO_TS
     pasta = _PASTA_ATUAL.resolve()
@@ -334,7 +334,7 @@ def simular_digitalizacao(protocolo: str = "2026-000123") -> dict[str, Any]:
     prot_limpo = protocolo.strip() or "2026-000123"
     if not PADRAO_PROTOCOLO.fullmatch(prot_limpo):
         raise ValueError("Protocolo inválido. Use o formato AAAA-NNNNNN.")
-    nome_arq = f"Scan_PaperStream_{prot_limpo}_{agora.strftime('%H%M%S')}.pdf"
+    nome_arq = f"Scan_EPSON_{prot_limpo}_{agora.strftime('%H%M%S')}.pdf"
     destino = pasta / nome_arq
     if destino.resolve().parent != pasta:
         raise ValueError("Destino fora da pasta monitorada.")

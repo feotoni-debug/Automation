@@ -59,7 +59,7 @@ Baixe do site oficial de suporte da PFU/Ricoh para a série fi, conferindo a ass
 
 | Variável | Efeito |
 |---|---|
-| `ARCA_SCANNER_ROOT` | Raiz permitida para a pasta da digitalizadora (padrão `entrada_scanner/`). Só subpastas dela são aceitas em `POST /api/scanner/config`. Caminhos UNC não são aceitos; para usar um compartilhamento de rede, mapeie-o como unidade e aponte a raiz para ela. |
+| `ARCA_SCANNER_ROOT` | Raiz permitida para a pasta da digitalizadora (padrão `entrada_scanner/`). Só subpastas dela são aceitas em `POST /api/scanner/config`. Configure o software do scanner EPSON para salvar os PDFs nessa pasta; a tela Digitalizadora os exibe em tempo real. Caminhos UNC não são aceitos; para usar um compartilhamento de rede, mapeie-o como unidade e aponte a raiz para ela. |
 | `ARCA_SCANNER_TOKEN` | Fixa o token local (por padrão é gerado a cada boot). Necessário no `vite dev`, junto com `VITE_SCANNER_TOKEN` com o mesmo valor. |
 
 ## IA local (opcional, sem custo e sem enviar dados para fora)
