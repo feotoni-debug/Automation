@@ -17,14 +17,28 @@ export function ConfigIA() {
   const [erro, setErro] = useState<string | null>(null);
   const [confirmo, setConfirmo] = useState(false);
 
+  const [falhaCarga, setFalhaCarga] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
+
   useEffect(() => {
+    let ativo = true;
+    setFalhaCarga(false);
+    setErro(null);
     obterConfigIA()
       .then((e) => {
+        if (!ativo) return;
         setEstado(e);
         if (PROVEDORES_IA.some((p) => p.valor === e.provedor)) setProvedor(e.provedor);
       })
-      .catch(() => setErro("Não foi possível consultar a configuração de IA."));
-  }, []);
+      .catch((e) => {
+        if (!ativo) return;
+        setFalhaCarga(true);
+        setErro(e instanceof Error ? e.message : "Não foi possível consultar a configuração de IA.");
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [tentativa]);
 
   async function executar(acao: () => Promise<EstadoChaveIA>) {
     setOcupado(true);
@@ -45,15 +59,18 @@ export function ConfigIA() {
   const hospedado = salvo === "anthropic" || salvo === "nvidia";
   const nomeSalvo = salvo === "nvidia" ? "NVIDIA" : "Anthropic";
   useEffect(() => setConfirmo(false), [salvo]); // trocar de provedor exige confirmar de novo
-  const textoEstado = local
+  const consultando = !estado && !falhaCarga;
+  const textoEstado = falhaCarga
+    ? "Configuração de IA indisponível."
+    : local
     ? !estado
       ? "Consultando..."
       : estado.provedor === "local" && estado.pronto
         ? `Servidor local pronto (${estado.endereco}). Chave opcional.`
         : "Servidor local não configurado: defina ARCA_IA_URL_LOCAL (127.0.0.1 ou localhost) e ARCA_IA_MODELO no servidor."
-    : !estado
+    : consultando
     ? "Consultando..."
-    : estado.configurada
+    : estado?.configurada
       ? `Chave configurada (termina em ...${estado.final})${estado.origem === "ambiente" ? " — definida por variável de ambiente" : ""}`
       : "Nenhuma chave configurada";
 
@@ -137,6 +154,14 @@ export function ConfigIA() {
       {erro && (
         <p className="config-ia-erro" role="alert">
           {erro}
+          {falhaCarga && (
+            <>
+              {" "}
+              <button type="button" className="btn secundario pequeno" onClick={() => setTentativa((n) => n + 1)}>
+                Tentar novamente
+              </button>
+            </>
+          )}
         </p>
       )}
     </section>

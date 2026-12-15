@@ -147,3 +147,17 @@ def test_index_recebe_token_injetado(tmp_path, monkeypatch):
     r = c.get("/")
     assert r.status_code == 200
     assert 'name="arca-token" content="token-de-teste"' in r.text
+
+
+def test_cors_permite_put_do_interruptor_de_ia(client):
+    # O interruptor da IA usa PUT /api/config/ia/ativa; sem PUT no CORS ele falha entre origens (ex.: vite dev).
+    r = client.options(
+        "/api/config/ia/ativa",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "PUT",
+            "Access-Control-Request-Headers": "x-scanner-token,content-type",
+        },
+    )
+    assert r.status_code == 200
+    assert "PUT" in r.headers["access-control-allow-methods"]

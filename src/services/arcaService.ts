@@ -382,10 +382,28 @@ export const PROVEDORES_IA: Array<{ valor: string; rotulo: string }> = [
   { valor: "local", rotulo: "Local (compatível com OpenAI)" },
 ];
 
+/** Mensagem útil conforme o motivo de a configuração de IA não carregar. */
+export function mensagemFalhaConfigIA(status: number | null): string {
+  if (status === 401)
+    return "O app não recebeu o token local do servidor. Abra o app pelo servidor (iniciar_demo.bat ou npm start, em http://127.0.0.1:5173), não pelo modo de desenvolvimento sem token.";
+  if (status === null || status >= 500)
+    return "O servidor local não está respondendo. Inicie-o com iniciar_demo.bat (ou npm start) e clique em Tentar novamente.";
+  return "Não foi possível consultar a configuração de IA.";
+}
+
 export async function obterConfigIA(): Promise<EstadoChaveIA> {
-  const r = await fetch(`${API_URL}/api/config/ia`, { headers: headersScanner() });
-  if (!r.ok) throw new Error("Não foi possível consultar a configuração de IA.");
-  return (await r.json()) as EstadoChaveIA;
+  let r: Response;
+  try {
+    r = await fetch(`${API_URL}/api/config/ia`, { headers: headersScanner() });
+  } catch {
+    throw new Error(mensagemFalhaConfigIA(null));
+  }
+  if (!r.ok) throw new Error(mensagemFalhaConfigIA(r.status));
+  try {
+    return (await r.json()) as EstadoChaveIA;
+  } catch {
+    throw new Error(mensagemFalhaConfigIA(null)); // resposta não JSON (ex.: proxy sem backend)
+  }
 }
 
 export async function salvarChaveIA(provedor: string, chave?: string): Promise<EstadoChaveIA> {

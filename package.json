@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:tudo": "node scripts/dev.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "start": "npm run build && cd backend && .\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 5173"
