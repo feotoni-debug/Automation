@@ -865,21 +865,29 @@ input, select { padding: 9px 12px; border: 1px solid var(--borda); border-radius
   padding: 16px;
   display: flex;
   justify-content: center;
-  max-height: 72vh;
-  overflow: auto;
+  align-items: flex-start;
 }
 .scanner-folha-moldura {
   background: #fff;
   box-shadow: 0 6px 20px rgba(22,36,15,.15);
   border-radius: 4px;
-  max-width: 740px;
-  width: 100%;
+  max-width: 100%;
   overflow: hidden;
 }
 .scanner-folha-moldura img {
-  width: 100%;
-  height: auto;
   display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  /* pagina inteira visivel de uma vez: altura limitada a viewport menos cabecalho/miniaturas/padding */
+  max-height: calc(100vh - 300px);
+  min-height: 320px;
+  object-fit: contain;
+}
+@media (max-width: 720px) {
+  .scanner-palco-doc { padding: 8px; }
+  .scanner-folha-moldura { width: 100%; }
+  .scanner-folha-moldura img { width: 100%; max-height: none; min-height: 0; }
 }
 
 @media (max-width: 1020px) {
